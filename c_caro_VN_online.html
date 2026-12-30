@@ -1,0 +1,1926 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Cờ Caro Vô Hạn Online - Infinite Gomoku</title>
+    <meta name="description" content="Chơi Cờ Caro vô hạn online 2 người miễn phí trên máy tính và điện thoại. Xếp đủ 5 quân liên tiếp để thắng.">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+                    }
+                }
+            }
+        };
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100dvh;
+            overflow: hidden;
+            overscroll-behavior: none;
+            background-color: #F4EFE6;
+        }
+        html.dark, html.dark body {
+            background-color: #0B1120;
+        }
+        canvas#caro-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            cursor: crosshair;
+        }
+        canvas#caro-canvas.pan-mode {
+            cursor: grab !important;
+        }
+        canvas#caro-canvas.dragging {
+            cursor: grabbing !important;
+        }
+
+        /* Vùng an toàn cho iPhone tai thỏ / Dynamic Island */
+        .safe-top {
+            top: max(10px, env(safe-area-inset-top));
+            left: max(10px, env(safe-area-inset-left));
+            right: max(10px, env(safe-area-inset-right));
+        }
+        .safe-bottom {
+            bottom: max(12px, env(safe-area-inset-bottom));
+            left: max(10px, env(safe-area-inset-left));
+            right: max(10px, env(safe-area-inset-right));
+        }
+
+        /* Hiệu ứng kính mờ */
+        .glass {
+            background: rgba(255, 253, 249, 0.92);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(214, 204, 188, 0.85);
+            box-shadow: 0 10px 28px -8px rgba(40, 30, 15, 0.14), 0 4px 10px -4px rgba(40, 30, 15, 0.06);
+        }
+        html.dark .glass {
+            background: rgba(15, 23, 42, 0.90);
+            border: 1px solid rgba(51, 65, 85, 0.9);
+            box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.55);
+        }
+
+        @media (pointer: coarse), (max-width: 640px) {
+            .touch-target {
+                min-width: 42px;
+                min-height: 42px;
+            }
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .btn-press {
+            transition: transform 0.12s ease, background-color 0.15s ease, opacity 0.15s ease;
+        }
+        .btn-press:active { transform: scale(0.95); }
+        .btn-press:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+        @keyframes popIn {
+            0% { transform: scale(0.94) translateY(8px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+        .animate-pop { animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .spinner {
+            width: 15px;
+            height: 15px;
+            border: 2.5px solid currentColor;
+            border-right-color: transparent;
+            border-radius: 9999px;
+            animation: spin 0.7s linear infinite;
+            display: inline-block;
+        }
+    </style>
+</head>
+<body class="text-slate-800 dark:text-slate-100 antialiased transition-colors duration-200">
+
+    <!-- ==================== VÙNG BÀN CỜ VÔ HẠN ==================== -->
+    <div id="app-root" class="relative w-screen h-[100dvh] overflow-hidden">
+        <canvas id="caro-canvas"></canvas>
+
+        <!-- ==================== THANH HUD TRÊN CÙNG ==================== -->
+        <header id="game-hud" class="hidden fixed safe-top z-20 flex items-center justify-between gap-2 pointer-events-none">
+            <!-- Trái: Về sảnh & Mã phòng -->
+            <div class="glass rounded-2xl px-1.5 sm:px-2.5 py-1.5 flex items-center gap-1.5 pointer-events-auto shrink-0">
+                <button id="btn-back-lobby" title="Về sảnh chờ" class="touch-target btn-press p-2 rounded-xl hover:bg-stone-200/70 dark:hover:bg-slate-700/70 text-slate-600 dark:text-slate-300 flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                    </svg>
+                </button>
+                <div class="h-6 w-px bg-stone-200 dark:bg-slate-700"></div>
+                <button id="btn-copy-hud" title="Sao chép mã phòng / chia sẻ" class="btn-press flex flex-col items-start px-1.5 py-0.5 rounded-xl hover:bg-stone-100 dark:hover:bg-slate-800 text-left">
+                    <span id="hud-mode-label" class="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-none">Online</span>
+                    <div class="flex items-center gap-1 mt-0.5">
+                        <span id="hud-room-code" class="text-xs sm:text-sm font-black tracking-widest text-rose-600 dark:text-rose-400">-----</span>
+                        <svg id="hud-share-icon" class="hidden w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+                        </svg>
+                    </div>
+                </button>
+            </div>
+
+            <!-- Giữa: 2 thẻ người chơi X và O + Tỉ số -->
+            <div class="glass rounded-2xl px-2 sm:px-3 py-1.5 flex items-center gap-1.5 sm:gap-2.5 pointer-events-auto min-w-0">
+                <div id="card-x" class="flex items-center gap-1.5 px-2 py-1 rounded-xl transition-all min-w-0">
+                    <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-rose-600 dark:bg-rose-500 text-white font-black text-xs flex items-center justify-center shadow-sm shrink-0">X</span>
+                    <span id="hud-name-x" class="text-xs sm:text-sm font-bold max-w-[56px] sm:max-w-[110px] truncate">X</span>
+                    <span id="hud-score-x" class="text-xs font-black px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300">0</span>
+                </div>
+
+                <span class="text-[10px] font-black text-slate-300 dark:text-slate-600 shrink-0">:</span>
+
+                <div id="card-o" class="flex items-center gap-1.5 px-2 py-1 rounded-xl transition-all min-w-0">
+                    <span id="hud-score-o" class="text-xs font-black px-1.5 py-0.5 rounded-md bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300">0</span>
+                    <span id="hud-name-o" class="text-xs sm:text-sm font-bold max-w-[56px] sm:max-w-[110px] truncate">O</span>
+                    <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-sky-600 dark:bg-sky-500 text-white font-black text-xs flex items-center justify-center shadow-sm shrink-0">O</span>
+                </div>
+            </div>
+
+            <!-- Phải: Nút menu/ván mới & tọa độ (PC) -->
+            <div class="glass rounded-2xl px-2.5 py-1.5 hidden md:flex items-center gap-2.5 pointer-events-auto shrink-0">
+                <div class="flex flex-col items-end leading-tight min-w-[60px]">
+                    <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Tọa độ</span>
+                    <span id="hud-coords" class="text-xs font-mono font-bold text-slate-600 dark:text-slate-300">(0, 0)</span>
+                </div>
+                <div class="h-6 w-px bg-stone-200 dark:bg-slate-700"></div>
+                <button id="btn-reset-top" title="Chơi ván mới" class="btn-press px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200">
+                    Ván mới
+                </button>
+            </div>
+        </header>
+
+        <!-- Chip trạng thái lượt đánh & luật phụ -->
+        <div id="status-chip-wrap" class="hidden fixed left-1/2 -translate-x-1/2 z-10 pointer-events-none flex items-center gap-1.5" style="top: max(66px, calc(env(safe-area-inset-top) + 56px));">
+            <div class="glass px-3 py-1 rounded-full text-[11px] font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 shadow-sm whitespace-nowrap">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-rose-500"></span>
+                <span id="status-text">Lượt của X</span>
+            </div>
+            <div id="rule-badge" class="hidden glass px-2.5 py-1 rounded-full text-[10px] font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                Chặn 2 đầu
+            </div>
+        </div>
+
+        <!-- ==================== BANNER CHỜ ĐỐI THỦ ==================== -->
+        <div id="waiting-banner" class="hidden fixed left-1/2 -translate-x-1/2 z-30 w-[92vw] max-w-sm pointer-events-auto animate-pop" style="top: max(106px, calc(env(safe-area-inset-top) + 94px));">
+            <div class="glass rounded-3xl p-4 sm:p-5 text-center border-2 border-rose-500/25">
+                <div class="flex items-center justify-center gap-2 text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">
+                    <span class="spinner" style="width:13px;height:13px;border-width:2px;"></span>
+                    <span>Đang chờ đối thủ vào phòng</span>
+                </div>
+                <div id="waiting-code" class="text-4xl font-black tracking-[0.22em] text-slate-900 dark:text-white my-2 select-all">-----</div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Gửi mã hoặc link bên dưới cho bạn bè. Trong lúc chờ bạn có thể kéo/zoom thử bàn cờ!</p>
+                <div class="flex items-center gap-2 mt-3.5">
+                    <button id="btn-wait-copy" class="touch-target btn-press flex-1 py-2.5 px-3 rounded-2xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 text-white font-bold text-xs">
+                        Sao chép mã
+                    </button>
+                    <button id="btn-wait-share" class="touch-target btn-press flex-1 py-2.5 px-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md shadow-rose-500/25">
+                        Chia sẻ link
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== THẺ THÔNG BÁO THẮNG (KHÔNG CHE BÀN CỜ) ==================== -->
+        <div id="win-banner" class="hidden fixed left-1/2 -translate-x-1/2 z-30 w-[92vw] max-w-md pointer-events-auto animate-pop" style="top: max(100px, calc(env(safe-area-inset-top) + 90px));">
+            <div class="glass rounded-2xl px-4 py-3 flex items-center justify-between gap-3 border-2 border-amber-400/70 shadow-2xl">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div id="win-icon" class="w-10 h-10 rounded-xl bg-rose-600 text-white font-black text-lg flex items-center justify-center shadow shrink-0">X</div>
+                    <div class="min-w-0">
+                        <div id="win-title" class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">X Chiến Thắng!</div>
+                        <div id="win-sub" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Đủ 5 quân liên tiếp • Kéo/zoom để soi bàn cờ</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button id="btn-win-rematch" class="touch-target btn-press px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-md">
+                        Chơi lại
+                    </button>
+                    <button id="btn-win-lobby" class="touch-target btn-press px-2.5 py-2 rounded-xl bg-stone-200/80 hover:bg-stone-300/80 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold text-xs">
+                        Sảnh
+                    </button>
+                    <button id="btn-win-hide" title="Thu gọn" class="btn-press p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs font-bold">✕</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== NÚT XÁC NHẬN NƯỚC ĐI (CẢM ỨNG) ==================== -->
+        <div id="confirm-bar" class="hidden fixed left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-pop" style="bottom: max(76px, calc(env(safe-area-inset-bottom) + 70px));">
+            <div class="glass rounded-2xl p-1.5 flex items-center gap-1.5 shadow-2xl border border-rose-500/35">
+                <button id="btn-cancel-pending" class="touch-target btn-press px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1">
+                    <span>Hủy</span>
+                    <span class="text-rose-500 font-black">✕</span>
+                </button>
+                <button id="btn-confirm-pending" class="touch-target btn-press px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-rose-500/30">
+                    <span>Đánh</span>
+                    <span id="confirm-coord" class="font-mono text-[10px] opacity-85">(0,0)</span>
+                    <span class="font-black">✓</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== THANH CÔNG CỤ DƯỚI CÙNG ==================== -->
+        <nav id="game-toolbar" class="hidden fixed safe-bottom z-20 flex justify-center pointer-events-none">
+            <div class="glass pointer-events-auto rounded-2xl p-1 sm:p-1.5 flex items-center gap-0.5 sm:gap-1 max-w-full overflow-x-auto no-scrollbar">
+                <!-- Chế độ Đánh / Kéo -->
+                <button id="btn-mode-toggle" title="Chuyển chế độ Đánh / Kéo" class="touch-target btn-press px-2.5 py-2 rounded-xl flex items-center justify-center gap-1 text-xs font-bold shrink-0">
+                    <svg id="icon-mode-play" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.042 21.672L13.684 16.6m0 0l-2.51 2.225.569-9.47 5.227 7.917-3.286-.672z"/>
+                    </svg>
+                    <svg id="icon-mode-pan" class="hidden w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11"/>
+                    </svg>
+                    <span id="label-mode">Đánh</span>
+                </button>
+
+                <div class="h-5 w-px bg-stone-200 dark:bg-slate-700 mx-0.5 shrink-0"></div>
+
+                <!-- Về tâm (0,0) -->
+                <button id="btn-origin" title="Về tâm (0,0) [C]" class="touch-target btn-press p-2 rounded-xl hover:bg-stone-200/70 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="8"/>
+                        <circle cx="12" cy="12" r="2" fill="currentColor"/>
+                    </svg>
+                </button>
+
+                <!-- Tới nước mới nhất -->
+                <button id="btn-last-move" title="Tới nước mới nhất [L]" class="touch-target btn-press p-2 rounded-xl hover:bg-stone-200/70 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                </button>
+
+                <!-- Đi lại (Undo) - chỉ hiện ở chế độ cùng máy -->
+                <button id="btn-undo" title="Đi lại [U / Ctrl+Z]" class="hidden touch-target btn-press p-2 rounded-xl hover:bg-stone-200/70 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/>
+                    </svg>
+                </button>
+
+                <div class="h-5 w-px bg-stone-200 dark:bg-slate-700 mx-0.5 shrink-0"></div>
+
+                <!-- Zoom -->
+                <button id="btn-zoom-out" title="Thu nhỏ [-]" class="touch-target btn-press p-2 rounded-xl hover:bg-stone-200/70 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" d="M5 12h14"/>
+                    </svg>
+                </button>
+                <span id="zoom-label" class="hidden sm:inline-block text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400 min-w-[38px] text-center">100%</span>
+                <button id="btn-zoom-in" title="Phóng to [+]" class="touch-target btn-press p-2 rounded-xl hover:bg-stone-200/70 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" d="M12 5v14M5 12h14"/>
+                    </svg>
+                </button>
+
+                <div class="h-5 w-px bg-stone-200 dark:bg-slate-700 mx-0.5 shrink-0"></div>
+
+                <!-- Xác nhận nước đi -->
+                <button id="btn-toggle-confirm" title="Bật/Tắt xác nhận nước đi" class="touch-target btn-press p-2 rounded-xl flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </button>
+
+                <!-- Âm thanh -->
+                <button id="btn-toggle-sound" title="Bật/Tắt âm thanh" class="touch-target btn-press p-2 rounded-xl hover:bg-stone-200/70 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                    <svg id="icon-sound-on" class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                    </svg>
+                    <svg id="icon-sound-off" class="hidden w-4 h-4 sm:w-5 sm:h-5 text-rose-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+                    </svg>
+                </button>
+
+                <!-- Sáng / Tối -->
+                <button id="btn-toggle-theme" title="Đổi giao diện Sáng / Tối" class="touch-target btn-press p-2 rounded-xl hover:bg-stone-200/70 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                    <svg id="icon-moon" class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+                    </svg>
+                    <svg id="icon-sun" class="hidden w-4 h-4 sm:w-5 sm:h-5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+                    </svg>
+                </button>
+
+                <!-- Hướng dẫn -->
+                <button id="btn-help" title="Hướng dẫn thao tác" class="touch-target btn-press p-2 rounded-xl hover:bg-stone-200/70 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 font-extrabold text-sm flex items-center justify-center shrink-0">
+                    ?
+                </button>
+            </div>
+        </nav>
+
+        <!-- ==================== MÀN HÌNH SẢNH CHỜ (LOBBY) ==================== -->
+        <div id="lobby-overlay" class="fixed inset-0 z-40 flex items-center justify-center bg-stone-900/30 dark:bg-black/65 backdrop-blur-sm p-4 overflow-y-auto">
+            <div class="glass rounded-3xl max-w-md w-full p-5 sm:p-7 flex flex-col gap-3.5 animate-pop my-auto">
+                <!-- Logo -->
+                <div class="text-center">
+                    <div class="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-rose-600 to-sky-600 text-white shadow-lg mb-2.5">
+                        <svg class="w-8 h-8 sm:w-9 sm:h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+                            <path d="M18 6L6 18M6 6l12 12"/>
+                            <circle cx="12" cy="12" r="9.5" stroke-opacity="0.35" stroke-width="1.8"/>
+                        </svg>
+                    </div>
+                    <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">Cờ Caro Vô Hạn</h1>
+                    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">Bàn cờ không giới hạn • Xếp đủ 5 quân để thắng</p>
+                </div>
+
+                <!-- Trạng thái kết nối Firebase -->
+                <div class="flex items-center justify-center gap-2 text-xs font-semibold py-1.5 px-3 rounded-full bg-stone-200/70 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 mx-auto">
+                    <span id="conn-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="conn-text">Đang kết nối máy chủ online...</span>
+                    <button id="btn-retry-conn" class="hidden ml-1 text-rose-600 dark:text-rose-400 underline font-bold">Thử lại</button>
+                </div>
+
+                <!-- Cảnh báo khi mở trực tiếp qua file:// -->
+                <div id="file-proto-warn" class="hidden rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-3.5 py-2 text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed">
+                    <strong>Lưu ý:</strong> Bạn đang mở file qua giao thức <code>file://</code>. Hãy đưa file lên <strong>Netlify</strong> / <strong>GitHub Pages</strong> (hoặc Live Server) để chơi Online ổn định nhất. Chế độ <em>2 người cùng máy</em> vẫn hoạt động bình thường.
+                </div>
+
+                <!-- Hộp thông báo lỗi rõ ràng bằng tiếng Việt -->
+                <div id="lobby-error-box" class="hidden rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-200 leading-relaxed">
+                    <div class="font-bold flex items-center gap-1.5 mb-0.5">
+                        <span>⚠️</span>
+                        <span id="lobby-error-title">Lỗi kết nối</span>
+                    </div>
+                    <p id="lobby-error-detail" class="opacity-95"></p>
+                </div>
+
+                <!-- Nút quay lại phòng cũ (nếu F5) -->
+                <button id="btn-rejoin-last" class="hidden touch-target btn-press w-full py-2.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md flex items-center justify-center gap-2">
+                    <span>Quay lại phòng gần đây:</span>
+                    <span id="rejoin-last-code" class="tracking-widest font-black">-----</span>
+                </button>
+
+                <!-- Tên người chơi -->
+                <div>
+                    <label for="input-name" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Tên của bạn</label>
+                    <input id="input-name" type="text" maxlength="20" placeholder="Ví dụ: Minh Quân"
+                        class="w-full px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-rose-500">
+                </div>
+
+                <!-- Luật phụ: Chặn 2 đầu không thắng -->
+                <label class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-stone-100/90 dark:bg-slate-800/70 cursor-pointer">
+                    <div>
+                        <div class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">Chặn 2 đầu không thắng</div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Chuỗi đúng 5 quân bị chặn kín 2 đầu chưa tính thắng</div>
+                    </div>
+                    <input id="toggle-block-both" type="checkbox" class="sr-only peer">
+                    <div class="relative w-11 h-6 bg-stone-300 dark:bg-slate-600 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600 shrink-0"></div>
+                </label>
+
+                <!-- Khu vực Online -->
+                <div class="space-y-2.5">
+                    <button id="btn-create-room" class="touch-target btn-press w-full py-3 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm shadow-lg shadow-rose-500/25 flex items-center justify-center gap-2">
+                        <span id="spin-create" class="hidden spinner"></span>
+                        <span id="text-create">Tạo phòng Online</span>
+                    </button>
+
+                    <div class="flex gap-2">
+                        <input id="input-room-code" type="text" maxlength="6" placeholder="MÃ PHÒNG"
+                            class="flex-1 uppercase text-center font-black tracking-widest text-sm px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500 placeholder:font-medium placeholder:tracking-normal">
+                        <button id="btn-join-room" class="touch-target btn-press px-5 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-md shrink-0 flex items-center gap-1.5">
+                            <span id="spin-join" class="hidden spinner"></span>
+                            <span>Vào phòng</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <div class="flex-1 h-px bg-stone-200 dark:bg-slate-700"></div>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Hoặc</span>
+                    <div class="flex-1 h-px bg-stone-200 dark:bg-slate-700"></div>
+                </div>
+
+                <!-- Chế độ 2 người cùng máy -->
+                <button id="btn-local-play" class="touch-target btn-press w-full py-2.5 px-4 rounded-2xl bg-white dark:bg-slate-800 hover:bg-stone-50 dark:hover:bg-slate-700 border border-stone-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold text-sm flex items-center justify-center gap-2 shadow-sm">
+                    <svg class="w-5 h-5 text-sky-600 dark:text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                    Chơi 2 người cùng máy
+                </button>
+
+                <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                    <button id="btn-lobby-help" class="hover:text-rose-600 dark:hover:text-rose-400 font-semibold underline underline-offset-2">Hướng dẫn PC & Mobile</button>
+                    <button id="btn-lobby-theme" class="hover:text-rose-600 dark:hover:text-rose-400 font-semibold">Đổi Sáng / Tối</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== MODAL HƯỚNG DẪN ==================== -->
+        <div id="help-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-sm p-4">
+            <div class="glass rounded-3xl max-w-md w-full p-5 sm:p-6 animate-pop max-h-[85dvh] overflow-y-auto no-scrollbar">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">Hướng dẫn thao tác</h3>
+                    <button id="btn-close-help" class="touch-target btn-press w-9 h-9 rounded-xl bg-stone-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold flex items-center justify-center">✕</button>
+                </div>
+                <div class="space-y-3 text-xs sm:text-sm">
+                    <div class="p-3.5 rounded-2xl bg-rose-50/80 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/60">
+                        <h4 class="font-extrabold text-rose-700 dark:text-rose-300 mb-1.5">📱 Điện thoại / Máy tính bảng</h4>
+                        <ul class="space-y-1 text-slate-600 dark:text-slate-300 list-disc pl-4">
+                            <li><strong>1 ngón chạm:</strong> Chọn ô đánh (mặc định bật <em>Xác nhận nước đi</em> chống chạm nhầm).</li>
+                            <li><strong>1 ngón kéo:</strong> Trượt bàn cờ vô hạn mượt có quán tính.</li>
+                            <li><strong>2 ngón chụm/mở:</strong> Phóng to / Thu nhỏ theo trung điểm 2 ngón.</li>
+                            <li>Nút <strong>Đánh / Kéo</strong> trên thanh dưới cùng giúp đổi thao tác linh hoạt.</li>
+                        </ul>
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-sky-50/80 dark:bg-sky-950/40 border border-sky-100 dark:border-sky-900/60">
+                        <h4 class="font-extrabold text-sky-700 dark:text-sky-300 mb-1.5">💻 Máy tính (PC)</h4>
+                        <ul class="space-y-1 text-slate-600 dark:text-slate-300 list-disc pl-4">
+                            <li><strong>Click trái:</strong> Đánh ngay vào ô đang trỏ.</li>
+                            <li><strong>Kéo bàn cờ:</strong> Chuột phải / chuột giữa, hoặc giữ <code>Space</code> + kéo trái.</li>
+                            <li><strong>Cuộn chuột:</strong> Zoom tại đúng vị trí con trỏ.</li>
+                            <li><strong>Phím tắt:</strong> <code>C</code> tâm (0,0) • <code>L</code> nước mới nhất • <code>+/-</code> zoom • <code>U</code> / <code>Ctrl+Z</code> đi lại (cùng máy) • <code>Enter</code> xác nhận • <code>Esc</code> hủy chọn.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== TOAST THÔNG BÁO ==================== -->
+        <div id="toast-container" class="fixed left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none" style="top: max(76px, calc(env(safe-area-inset-top) + 66px));"></div>
+    </div>
+
+    <!-- ==================== LOGIC GAME & FIREBASE v11 ==================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import {
+            getAuth,
+            signInAnonymously,
+            setPersistence,
+            browserLocalPersistence
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            doc,
+            onSnapshot,
+            runTransaction
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ============================================================
+        // 1. CẤU HÌNH FIREBASE CỐ ĐỊNH (ĐÃ NHÚNG CỨNG)
+        // ============================================================
+        const FIREBASE_CONFIG = {
+            apiKey: "AIzaSyBdATnbv_s1P5g5Gq9ELB_PcYNPQL7tGgo",
+            authDomain: "cocaro-7ea6d.firebaseapp.com",
+            projectId: "cocaro-7ea6d",
+            storageBucket: "cocaro-7ea6d.firebasestorage.app",
+            messagingSenderId: "62583960829",
+            appId: "1:62583960829:web:9833018511bb283ad5ba94",
+            measurementId: "G-3NMJHB625C"
+        };
+        const APP_ID = "caro-vo-han";
+        const ROOMS_COLLECTION_PATH = `artifacts/${APP_ID}/public/data/caro_rooms`;
+
+        const app = initializeApp(FIREBASE_CONFIG);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // ============================================================
+        // 2. LƯU TRỮ AN TOÀN & GIAO DIỆN SÁNG/TỐI
+        // ============================================================
+        const memStore = new Map();
+        function readStore(key, fallback = '') {
+            try {
+                const v = window.localStorage.getItem(key);
+                return v !== null ? v : fallback;
+            } catch {
+                return memStore.has(key) ? memStore.get(key) : fallback;
+            }
+        }
+        function writeStore(key, val) {
+            try { window.localStorage.setItem(key, val); } catch { memStore.set(key, val); }
+        }
+
+        const isTouchDevice = Boolean(
+            (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+            'ontouchstart' in window
+        );
+
+        // Mặc định giao diện theo hệ thống nếu chưa lưu
+        const savedTheme = readStore('caro_theme', '');
+        if (savedTheme === 'dark' || (!savedTheme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+        }
+
+        if (window.location.protocol === 'file:') {
+            document.getElementById('file-proto-warn').classList.remove('hidden');
+        }
+
+        // ============================================================
+        // 3. ÂM THANH WEB AUDIO API (TỰ TỔNG HỢP)
+        // ============================================================
+        let audioCtx = null;
+        let soundOn = readStore('caro_sound', '1') !== '0';
+
+        function unlockAudio() {
+            if (!audioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) audioCtx = new AC();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+        }
+
+        function playPlaceSound() {
+            if (!soundOn || !audioCtx) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(260, now);
+            osc.frequency.exponentialRampToValueAtTime(88, now + 0.055);
+            gain.gain.setValueAtTime(0.28, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(now); osc.stop(now + 0.07);
+        }
+
+        function playErrorSound() {
+            if (!soundOn || !audioCtx) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(160, now);
+            osc.frequency.linearRampToValueAtTime(120, now + 0.12);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(now); osc.stop(now + 0.15);
+        }
+
+        function playWinSound() {
+            if (!soundOn || !audioCtx) return;
+            const now = audioCtx.currentTime;
+            [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                const t = now + i * 0.085;
+                osc.frequency.setValueAtTime(freq, t);
+                gain.gain.setValueAtTime(0.14, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(t); osc.stop(t + 0.48);
+            });
+        }
+
+        function vibrate(p) {
+            try { if (navigator.vibrate) navigator.vibrate(p); } catch {}
+        }
+
+        // ============================================================
+        // 4. XÁC THỰC ẨN DANH (CHỈ DÙNG signInAnonymously)
+        // ============================================================
+        let currentUser = null;
+        let authReadyPromise = null;
+
+        const connDot = document.getElementById('conn-dot');
+        const connText = document.getElementById('conn-text');
+        const btnRetryConn = document.getElementById('btn-retry-conn');
+
+        function withTimeout(promise, ms = 10000) {
+            return Promise.race([
+                promise,
+                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))
+            ]);
+        }
+
+        function translateFirebaseError(err) {
+            const code = err?.code || '';
+            const msg = err?.message || '';
+            if (msg === 'timeout') {
+                return 'Hết thời gian chờ phản hồi từ máy chủ (10 giây). Vui lòng kiểm tra mạng và bấm Thử lại.';
+            }
+            if (code === 'auth/operation-not-allowed') {
+                return 'Chưa bật đăng nhập ẩn danh (Anonymous) trong Firebase Console → Authentication → Sign-in method.';
+            }
+            if (code === 'auth/unauthorized-domain') {
+                const host = window.location.hostname || '(tên miền hiện tại)';
+                return `Tên miền "${host}" chưa được thêm vào Firebase Console → Authentication → Settings → Authorized domains.`;
+            }
+            if (code === 'permission-denied') {
+                return `Firestore Rules chưa cho phép truy cập hoặc chưa bấm Publish cho đường dẫn ${ROOMS_COLLECTION_PATH}/{roomCode}.`;
+            }
+            if (code === 'auth/network-request-failed' || code === 'unavailable') {
+                return 'Không thể kết nối mạng tới máy chủ Firebase. Vui lòng kiểm tra internet và thử lại.';
+            }
+            return msg || 'Đã xảy ra lỗi không xác định khi kết nối Firebase.';
+        }
+
+        function showLobbyError(title, detail) {
+            document.getElementById('lobby-error-title').textContent = title;
+            document.getElementById('lobby-error-detail').textContent = detail;
+            document.getElementById('lobby-error-box').classList.remove('hidden');
+        }
+
+        function hideLobbyError() {
+            document.getElementById('lobby-error-box').classList.add('hidden');
+        }
+
+        async function connectAnonymousAuth() {
+            connDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+            connText.textContent = 'Đang kết nối máy chủ online...';
+            btnRetryConn.classList.add('hidden');
+
+            try {
+                try {
+                    await setPersistence(auth, browserLocalPersistence);
+                } catch {
+                    // Fallback tự động nếu trình duyệt ẩn danh chặn localStorage
+                }
+                if (!auth.currentUser) {
+                    const cred = await withTimeout(signInAnonymously(auth), 10000);
+                    currentUser = cred.user;
+                } else {
+                    currentUser = auth.currentUser;
+                }
+                connDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                connText.textContent = 'Đã kết nối máy chủ online';
+                hideLobbyError();
+                return currentUser;
+            } catch (err) {
+                console.error('Lỗi xác thực Firebase:', err);
+                currentUser = null;
+                connDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+                connText.textContent = 'Lỗi kết nối online';
+                btnRetryConn.classList.remove('hidden');
+                throw err;
+            }
+        }
+
+        function ensureAuth() {
+            if (currentUser) return Promise.resolve(currentUser);
+            if (!authReadyPromise) {
+                authReadyPromise = connectAnonymousAuth().finally(() => {
+                    if (!currentUser) authReadyPromise = null;
+                });
+            }
+            return authReadyPromise;
+        }
+
+        // ============================================================
+        // 5. TRẠNG THÁI GAME (MAP O(1))
+        // ============================================================
+        const BASE_CELL = 44; // px ở zoom 1.0
+        const MIN_CELL = 16;
+        const MAX_CELL = 84;
+
+        const state = {
+            mode: 'local', // 'local' | 'online'
+            roomCode: null,
+            inGame: false,
+            status: 'playing', // 'waiting' | 'playing' | 'finished'
+            hostUid: null,
+            hostName: 'Chủ phòng',
+            guestUid: null,
+            guestName: null,
+            myRole: null, // 'X' | 'O' | null (spectator)
+            startingTurn: 'X',
+            turn: 'X',
+            ruleBlockBothEnds: false,
+            moves: [], // [{x, y, p, uid, t}]
+            boardMap: new Map(), // Map<"x,y", "X"|"O">
+            scores: { X: 0, O: 0 },
+            winner: null,
+            winLine: null,
+            winAnimStart: 0,
+            winBannerHidden: false,
+            unsubscribeRoom: null,
+
+            // Camera vô hạn
+            camX: 0,
+            camY: 0,
+            cellSize: BASE_CELL,
+            velX: 0,
+            velY: 0,
+            inertiaRaf: null,
+
+            // Điều khiển
+            confirmMode: isTouchDevice,
+            panMode: false,
+            isSpaceDown: false,
+            pendingCell: null,
+            hoverCell: null,
+            isDragging: false,
+            pointerMoved: false,
+            dragStartX: 0,
+            dragStartY: 0,
+            camStartX: 0,
+            camStartY: 0,
+            lastPX: 0,
+            lastPY: 0,
+            lastTime: 0,
+            activePointers: new Map(),
+            pinchStartDist: 0,
+            pinchStartCell: BASE_CELL,
+            pinchWorldX: 0,
+            pinchWorldY: 0
+        };
+
+        const canvas = document.getElementById('caro-canvas');
+        const ctx = canvas.getContext('2d');
+        const lobbyOverlay = document.getElementById('lobby-overlay');
+        const gameHud = document.getElementById('game-hud');
+        const gameToolbar = document.getElementById('game-toolbar');
+        const statusChipWrap = document.getElementById('status-chip-wrap');
+        const waitingBanner = document.getElementById('waiting-banner');
+        const winBanner = document.getElementById('win-banner');
+        const confirmBar = document.getElementById('confirm-bar');
+        const helpModal = document.getElementById('help-modal');
+
+        function rebuildBoardMap() {
+            state.boardMap.clear();
+            for (const m of state.moves) {
+                state.boardMap.set(`${m.x},${m.y}`, m.p);
+            }
+        }
+
+        function getLastMove() {
+            return state.moves.length > 0 ? state.moves[state.moves.length - 1] : null;
+        }
+
+        // ============================================================
+        // 6. TIỆN ÍCH (TOAST, MÃ PHÒNG, CHIA SẺ)
+        // ============================================================
+        function showToast(msg, type = 'info') {
+            const box = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const cls = {
+                info: 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900',
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                warn: 'bg-amber-500 text-white'
+            };
+            el.className = `${cls[type] || cls.info} px-4 py-2 rounded-2xl text-xs sm:text-sm font-semibold shadow-xl transition-all duration-300 opacity-0 -translate-y-2 text-center max-w-[90vw]`;
+            el.textContent = msg;
+            box.appendChild(el);
+            requestAnimationFrame(() => el.classList.remove('opacity-0', '-translate-y-2'));
+            setTimeout(() => {
+                el.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => el.remove(), 300);
+            }, 2500);
+        }
+
+        function generateRoomCode() {
+            // Bỏ ký tự dễ nhầm: 0, O, 1, I
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 5; i++) {
+                code += chars[Math.floor(Math.random() * chars.length)];
+            }
+            return code;
+        }
+
+        function getInviteUrl(code) {
+            try {
+                if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+                    const u = new URL(window.location.href);
+                    u.searchParams.set('room', code);
+                    return u.toString();
+                }
+            } catch {}
+            return null;
+        }
+
+        async function copyText(text, successMsg = 'Đã sao chép!') {
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(text);
+                    showToast(successMsg, 'success');
+                    return;
+                }
+            } catch {}
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg, 'success');
+            } catch {
+                showToast(text, 'info');
+            }
+            document.body.removeChild(ta);
+        }
+
+        async function shareRoom() {
+            if (!state.roomCode) return;
+            const url = getInviteUrl(state.roomCode);
+            const text = url
+                ? `Vào chơi Cờ Caro Vô Hạn cùng mình! Mã phòng: ${state.roomCode}\n${url}`
+                : `Vào chơi Cờ Caro Vô Hạn cùng mình! Mã phòng: ${state.roomCode}`;
+
+            if (navigator.share) {
+                try {
+                    await navigator.share(url ? { title: 'Cờ Caro Vô Hạn', text, url } : { title: 'Cờ Caro Vô Hạn', text });
+                    return;
+                } catch (e) {
+                    if (e && e.name === 'AbortError') return;
+                }
+            }
+            await copyText(text, 'Đã sao chép link mời phòng ' + state.roomCode);
+        }
+
+        // ============================================================
+        // 7. KIỂM TRA THẮNG 5 QUÂN LIÊN TIẾP (O(1))
+        // ============================================================
+        function checkWin(map, x, y, symbol, blockBothEnds) {
+            const dirs = [[1, 0], [0, 1], [1, 1], [1, -1]];
+            const opp = symbol === 'X' ? 'O' : 'X';
+
+            for (const [dx, dy] of dirs) {
+                const line = [{ x, y }];
+
+                let px = x + dx, py = y + dy;
+                while (map.get(`${px},${py}`) === symbol) {
+                    line.push({ x: px, y: py });
+                    px += dx; py += dy;
+                }
+                const posBlocked = map.get(`${px},${py}`) === opp;
+
+                let nx = x - dx, ny = y - dy;
+                while (map.get(`${nx},${ny}`) === symbol) {
+                    line.unshift({ x: nx, y: ny });
+                    nx -= dx; ny -= dy;
+                }
+                const negBlocked = map.get(`${nx},${ny}`) === opp;
+
+                if (line.length >= 5) {
+                    if (blockBothEnds && line.length === 5 && posBlocked && negBlocked) {
+                        continue;
+                    }
+                    return line;
+                }
+            }
+            return null;
+        }
+
+        // ============================================================
+        // 8. VẼ BÀN CỜ VÔ HẠN BẰNG HTML5 CANVAS
+        // ============================================================
+        let viewW = window.innerWidth;
+        let viewH = window.innerHeight;
+        let rafId = null;
+
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+            viewW = window.innerWidth;
+            viewH = window.innerHeight;
+            canvas.width = Math.floor(viewW * dpr);
+            canvas.height = Math.floor(viewH * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            render();
+        }
+
+        function screenToGrid(sx, sy) {
+            return {
+                x: Math.floor((sx - viewW / 2) / state.cellSize + state.camX),
+                y: Math.floor((sy - viewH / 2) / state.cellSize + state.camY)
+            };
+        }
+
+        function gridToScreen(gx, gy) {
+            return {
+                x: (gx - state.camX) * state.cellSize + viewW / 2,
+                y: (gy - state.camY) * state.cellSize + viewH / 2
+            };
+        }
+
+        function getThemeColors() {
+            const dark = document.documentElement.classList.contains('dark');
+            return dark ? {
+                bg: '#0B1120',
+                minor: '#172235',
+                major: '#26354D',
+                originBg: 'rgba(56, 189, 248, 0.12)',
+                originText: 'rgba(148, 163, 184, 0.55)',
+                xColor: '#FB7185', // Đỏ san hô
+                oColor: '#38BDF8', // Xanh ngọc
+                lastBg: 'rgba(250, 204, 21, 0.18)',
+                lastBorder: '#FACC15',
+                winBg: 'rgba(251, 191, 36, 0.22)',
+                winLine: '#FBBF24',
+                winGlow: 'rgba(251, 191, 36, 0.45)'
+            } : {
+                bg: '#F4EFE6', // Giấy gỗ ấm dịu mắt
+                minor: '#DCD3C3',
+                major: '#BDB09B',
+                originBg: 'rgba(180, 83, 9, 0.08)',
+                originText: 'rgba(92, 74, 52, 0.55)',
+                xColor: '#DC2626', // Đỏ son
+                oColor: '#0284C7', // Xanh lam sắc nét
+                lastBg: 'rgba(245, 158, 11, 0.22)',
+                lastBorder: '#D97706',
+                winBg: 'rgba(245, 158, 11, 0.24)',
+                winLine: '#D97706',
+                winGlow: 'rgba(245, 158, 11, 0.42)'
+            };
+        }
+
+        function drawSymbol(sym, gx, gy, cs, color, alpha = 1) {
+            const pos = gridToScreen(gx, gy);
+            const pad = cs * 0.23;
+            const lw = Math.max(2, cs * 0.115);
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lw;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (sym === 'X') {
+                ctx.beginPath();
+                ctx.moveTo(pos.x + pad, pos.y + pad);
+                ctx.lineTo(pos.x + cs - pad, pos.y + cs - pad);
+                ctx.moveTo(pos.x + cs - pad, pos.y + pad);
+                ctx.lineTo(pos.x + pad, pos.y + cs - pad);
+                ctx.stroke();
+            } else {
+                const cx = pos.x + cs / 2;
+                const cy = pos.y + cs / 2;
+                ctx.beginPath();
+                ctx.arc(cx, cy, Math.max(2, cs / 2 - pad), 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function render(ts = performance.now()) {
+            const c = getThemeColors();
+            const cs = state.cellSize;
+
+            ctx.fillStyle = c.bg;
+            ctx.fillRect(0, 0, viewW, viewH);
+
+            const minX = Math.floor(state.camX - viewW / (2 * cs)) - 1;
+            const maxX = Math.ceil(state.camX + viewW / (2 * cs)) + 1;
+            const minY = Math.floor(state.camY - viewH / (2 * cs)) - 1;
+            const maxY = Math.ceil(state.camY + viewH / (2 * cs)) + 1;
+
+            // Lưới phụ
+            ctx.strokeStyle = c.minor;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = minX; x <= maxX; x++) {
+                if (x % 5 === 0) continue;
+                const sx = Math.round((x - state.camX) * cs + viewW / 2) + 0.5;
+                ctx.moveTo(sx, 0); ctx.lineTo(sx, viewH);
+            }
+            for (let y = minY; y <= maxY; y++) {
+                if (y % 5 === 0) continue;
+                const sy = Math.round((y - state.camY) * cs + viewH / 2) + 0.5;
+                ctx.moveTo(0, sy); ctx.lineTo(viewW, sy);
+            }
+            ctx.stroke();
+
+            // Lưới chính mỗi 5 ô
+            ctx.strokeStyle = c.major;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            for (let x = minX; x <= maxX; x++) {
+                if (x % 5 !== 0) continue;
+                const sx = Math.round((x - state.camX) * cs + viewW / 2) + 0.5;
+                ctx.moveTo(sx, 0); ctx.lineTo(sx, viewH);
+            }
+            for (let y = minY; y <= maxY; y++) {
+                if (y % 5 !== 0) continue;
+                const sy = Math.round((y - state.camY) * cs + viewH / 2) + 0.5;
+                ctx.moveTo(0, sy); ctx.lineTo(viewW, sy);
+            }
+            ctx.stroke();
+
+            // Ô gốc (0, 0)
+            if (0 >= minX && 0 <= maxX && 0 >= minY && 0 <= maxY) {
+                const o = gridToScreen(0, 0);
+                ctx.fillStyle = c.originBg;
+                ctx.fillRect(o.x, o.y, cs, cs);
+                if (cs >= 22) {
+                    ctx.fillStyle = c.originText;
+                    ctx.font = `700 ${Math.max(8, Math.floor(cs * 0.21))}px Inter, sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('0,0', o.x + cs / 2, o.y + cs / 2);
+                }
+            }
+
+            // Highlight 5 ô thắng
+            if (state.winLine) {
+                ctx.fillStyle = c.winBg;
+                for (const cell of state.winLine) {
+                    if (cell.x < minX || cell.x > maxX || cell.y < minY || cell.y > maxY) continue;
+                    const p = gridToScreen(cell.x, cell.y);
+                    ctx.fillRect(p.x + 1, p.y + 1, cs - 2, cs - 2);
+                }
+            }
+
+            // Đánh dấu nước đi mới nhất
+            const last = getLastMove();
+            if (last && last.x >= minX && last.x <= maxX && last.y >= minY && last.y <= maxY) {
+                const p = gridToScreen(last.x, last.y);
+                ctx.fillStyle = c.lastBg;
+                ctx.fillRect(p.x + 1, p.y + 1, cs - 2, cs - 2);
+                ctx.strokeStyle = c.lastBorder;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(p.x + 1.5, p.y + 1.5, cs - 3, cs - 3);
+            }
+
+            // Vẽ các quân cờ trong viewport
+            for (const m of state.moves) {
+                if (m.x < minX || m.x > maxX || m.y < minY || m.y > maxY) continue;
+                drawSymbol(m.p, m.x, m.y, cs, m.p === 'X' ? c.xColor : c.oColor, 1);
+            }
+
+            const canPlay = state.inGame && state.status === 'playing' && !state.winner &&
+                !state.panMode && !state.isSpaceDown &&
+                (state.mode === 'local' || state.turn === state.myRole);
+
+            // Bóng mờ hover (PC)
+            if (canPlay && state.hoverCell && !state.isDragging && !isTouchDevice) {
+                const { x, y } = state.hoverCell;
+                if (!state.boardMap.has(`${x},${y}`) && (!state.pendingCell || state.pendingCell.x !== x || state.pendingCell.y !== y)) {
+                    const p = gridToScreen(x, y);
+                    ctx.fillStyle = state.turn === 'X' ? 'rgba(220,38,38,0.09)' : 'rgba(2,132,199,0.09)';
+                    ctx.fillRect(p.x + 1, p.y + 1, cs - 2, cs - 2);
+                    drawSymbol(state.turn, x, y, cs, state.turn === 'X' ? c.xColor : c.oColor, 0.35);
+                }
+            }
+
+            let keepAnimating = false;
+
+            // Ô đang chờ xác nhận (nhấp nháy)
+            if (state.pendingCell && canPlay) {
+                const { x, y } = state.pendingCell;
+                const p = gridToScreen(x, y);
+                const pulse = 0.55 + 0.35 * Math.sin(ts * 0.008);
+                ctx.strokeStyle = state.turn === 'X' ? c.xColor : c.oColor;
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 3]);
+                ctx.strokeRect(p.x + 2, p.y + 2, cs - 4, cs - 4);
+                ctx.setLineDash([]);
+                drawSymbol(state.turn, x, y, cs, state.turn === 'X' ? c.xColor : c.oColor, pulse);
+                keepAnimating = true;
+            }
+
+            // Đường nối 5 quân thắng phát sáng
+            if (state.winLine && state.winLine.length >= 2) {
+                const elapsed = ts - state.winAnimStart;
+                const prog = Math.min(1, Math.max(0, elapsed / 450));
+                const ease = 1 - Math.pow(1 - prog, 3);
+                if (prog < 1) keepAnimating = true;
+
+                const f = state.winLine[0];
+                const l = state.winLine[state.winLine.length - 1];
+                const p1 = gridToScreen(f.x, f.y);
+                const p2 = gridToScreen(l.x, l.y);
+                const x1 = p1.x + cs / 2, y1 = p1.y + cs / 2;
+                const x2 = x1 + (p2.x + cs / 2 - x1) * ease;
+                const y2 = y1 + (p2.y + cs / 2 - y1) * ease;
+
+                ctx.save();
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = c.winGlow;
+                ctx.lineWidth = Math.max(8, cs * 0.24);
+                ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+                ctx.strokeStyle = c.winLine;
+                ctx.lineWidth = Math.max(3.5, cs * 0.095);
+                ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+                ctx.restore();
+            }
+
+            if (keepAnimating) {
+                rafId = requestAnimationFrame(render);
+            }
+        }
+
+        function requestRender() {
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(render);
+        }
+
+        // ============================================================
+        // 9. XỬ LÝ ĐÁNH CỜ, UNDO & REMATCH
+        // ============================================================
+        function clearPending() {
+            state.pendingCell = null;
+            confirmBar.classList.add('hidden');
+            requestRender();
+        }
+
+        function setPending(gx, gy) {
+            state.pendingCell = { x: gx, y: gy };
+            document.getElementById('confirm-coord').textContent = `(${gx},${gy})`;
+            confirmBar.classList.remove('hidden');
+            requestRender();
+        }
+
+        function handleTapCell(gx, gy) {
+            if (!state.inGame) return;
+            if (state.status === 'waiting') {
+                playErrorSound();
+                showToast('Đang chờ đối thủ vào phòng...', 'info');
+                return;
+            }
+            if (state.winner) return;
+            if (state.boardMap.has(`${gx},${gy}`)) {
+                playErrorSound();
+                showToast('Ô này đã có quân cờ!', 'warn');
+                return;
+            }
+            if (state.mode === 'online') {
+                if (!state.myRole) {
+                    showToast('Bạn đang ở chế độ Xem trực tiếp.', 'warn');
+                    return;
+                }
+                if (state.turn !== state.myRole) {
+                    playErrorSound();
+                    showToast('Chưa tới lượt của bạn!', 'warn');
+                    return;
+                }
+            }
+
+            if (state.confirmMode) {
+                if (state.pendingCell && state.pendingCell.x === gx && state.pendingCell.y === gy) {
+                    clearPending();
+                    commitMove(gx, gy);
+                } else {
+                    setPending(gx, gy);
+                }
+            } else {
+                commitMove(gx, gy);
+            }
+        }
+
+        async function commitMove(gx, gy) {
+            unlockAudio();
+            if (state.winner || state.boardMap.has(`${gx},${gy}`)) return;
+            clearPending();
+
+            const sym = state.turn;
+            const nextTurn = sym === 'X' ? 'O' : 'X';
+
+            // Chế độ 2 người cùng máy
+            if (state.mode === 'local') {
+                state.moves.push({ x: gx, y: gy, p: sym, uid: 'local', t: Date.now() });
+                state.boardMap.set(`${gx},${gy}`, sym);
+                const wl = checkWin(state.boardMap, gx, gy, sym, state.ruleBlockBothEnds);
+                if (wl) {
+                    state.winner = sym;
+                    state.winLine = wl;
+                    state.status = 'finished';
+                    state.scores[sym] = (state.scores[sym] || 0) + 1;
+                    state.winAnimStart = performance.now();
+                    state.winBannerHidden = false;
+                    playWinSound(); vibrate([30, 40, 30]);
+                } else {
+                    state.turn = nextTurn;
+                    playPlaceSound(); vibrate(15);
+                }
+                updateHUD();
+                requestRender();
+                return;
+            }
+
+            // Chế độ Online bằng runTransaction
+            try {
+                const user = await ensureAuth();
+                const roomRef = doc(db, "artifacts", APP_ID, "public", "data", "caro_rooms", state.roomCode);
+                await withTimeout(runTransaction(db, async (tx) => {
+                    const snap = await tx.get(roomRef);
+                    if (!snap.exists()) throw new Error('Phòng chơi không còn tồn tại.');
+                    const d = snap.data();
+                    if (d.status !== 'playing' || d.winner) return;
+                    const myRole = d.hostUid === user.uid ? 'X' : (d.guestUid === user.uid ? 'O' : null);
+                    if (myRole !== d.turn) return;
+
+                    const moves = Array.isArray(d.moves) ? [...d.moves] : [];
+                    if (moves.some((m) => m.x === gx && m.y === gy)) return;
+
+                    moves.push({ x: gx, y: gy, p: myRole, uid: user.uid, t: Date.now() });
+                    const tmpMap = new Map();
+                    for (const m of moves) tmpMap.set(`${m.x},${m.y}`, m.p);
+                    const wl = checkWin(tmpMap, gx, gy, myRole, Boolean(d.ruleBlockBothEnds));
+
+                    const scores = d.scores ? { ...d.scores } : { X: 0, O: 0 };
+                    if (wl) scores[myRole] = (scores[myRole] || 0) + 1;
+
+                    tx.update(roomRef, {
+                        moves,
+                        turn: wl ? myRole : (myRole === 'X' ? 'O' : 'X'),
+                        winner: wl ? myRole : null,
+                        winLine: wl || null,
+                        status: wl ? 'finished' : 'playing',
+                        scores,
+                        updatedAt: Date.now()
+                    });
+                }), 10000);
+                playPlaceSound(); vibrate(15);
+            } catch (err) {
+                console.error('Lỗi đánh cờ online:', err);
+                playErrorSound();
+                showToast(translateFirebaseError(err), 'error');
+            }
+        }
+
+        function undoLocal() {
+            if (state.mode !== 'local' || state.moves.length === 0) return;
+            const popped = state.moves.pop();
+            state.boardMap.delete(`${popped.x},${popped.y}`);
+            if (state.winner && state.scores[state.winner] > 0) {
+                state.scores[state.winner]--;
+            }
+            state.turn = popped.p;
+            state.winner = null;
+            state.winLine = null;
+            state.status = 'playing';
+            clearPending();
+            updateHUD();
+            requestRender();
+        }
+
+        async function rematchGame() {
+            if (state.mode === 'local') {
+                const nextStart = state.startingTurn === 'X' ? 'O' : 'X';
+                state.startingTurn = nextStart;
+                state.turn = nextStart;
+                state.moves = [];
+                state.boardMap.clear();
+                state.winner = null;
+                state.winLine = null;
+                state.status = 'playing';
+                state.winBannerHidden = false;
+                clearPending();
+                updateHUD();
+                requestRender();
+                showToast(`Ván mới! ${nextStart} đi trước.`, 'info');
+                return;
+            }
+
+            try {
+                await ensureAuth();
+                const roomRef = doc(db, "artifacts", APP_ID, "public", "data", "caro_rooms", state.roomCode);
+                await withTimeout(runTransaction(db, async (tx) => {
+                    const snap = await tx.get(roomRef);
+                    if (!snap.exists()) return;
+                    const d = snap.data();
+                    const nextStart = d.startingTurn === 'X' ? 'O' : 'X';
+                    tx.update(roomRef, {
+                        moves: [],
+                        startingTurn: nextStart,
+                        turn: nextStart,
+                        winner: null,
+                        winLine: null,
+                        status: d.guestUid ? 'playing' : 'waiting',
+                        updatedAt: Date.now()
+                    });
+                }), 10000);
+                showToast('Đã bắt đầu ván mới (đổi người đi trước)!', 'success');
+            } catch (err) {
+                showToast(translateFirebaseError(err), 'error');
+            }
+        }
+
+        // ============================================================
+        // 10. TẠO PHÒNG & VÀO PHÒNG ONLINE (runTransaction)
+        // ============================================================
+        function getPlayerName() {
+            const name = document.getElementById('input-name').value.trim() || 'Người chơi';
+            writeStore('caro_player_name', name);
+            return name;
+        }
+
+        function setBtnLoading(type, loading) {
+            if (type === 'create') {
+                document.getElementById('btn-create-room').disabled = loading;
+                document.getElementById('spin-create').classList.toggle('hidden', !loading);
+                document.getElementById('text-create').textContent = loading ? 'Đang tạo phòng...' : 'Tạo phòng Online';
+            } else {
+                document.getElementById('btn-join-room').disabled = loading;
+                document.getElementById('spin-join').classList.toggle('hidden', !loading);
+            }
+        }
+
+        async function createOnlineRoom() {
+            unlockAudio();
+            hideLobbyError();
+            setBtnLoading('create', true);
+
+            try {
+                const user = await ensureAuth();
+                const hostName = getPlayerName();
+                const ruleBlockBothEnds = document.getElementById('toggle-block-both').checked;
+                let createdCode = null;
+
+                for (let i = 0; i < 6; i++) {
+                    const code = generateRoomCode();
+                    const roomRef = doc(db, "artifacts", APP_ID, "public", "data", "caro_rooms", code);
+                    const ok = await withTimeout(runTransaction(db, async (tx) => {
+                        const snap = await tx.get(roomRef);
+                        if (snap.exists()) return false;
+                        const now = Date.now();
+                        tx.set(roomRef, {
+                            code,
+                            createdAt: now,
+                            updatedAt: now,
+                            status: 'waiting',
+                            hostUid: user.uid,
+                            hostName,
+                            guestUid: null,
+                            guestName: null,
+                            ruleBlockBothEnds,
+                            startingTurn: 'X',
+                            turn: 'X',
+                            winner: null,
+                            winLine: null,
+                            moves: [],
+                            scores: { X: 0, O: 0 }
+                        });
+                        return true;
+                    }), 10000);
+                    if (ok) { createdCode = code; break; }
+                }
+
+                if (!createdCode) throw new Error('Không thể tạo mã phòng trống. Vui lòng thử lại.');
+
+                writeStore('caro_last_room', createdCode);
+                enterGame('online', createdCode);
+                subscribeRoom(createdCode);
+                showToast(`Đã tạo phòng ${createdCode}!`, 'success');
+            } catch (err) {
+                console.error('Lỗi tạo phòng:', err);
+                const msg = translateFirebaseError(err);
+                showLobbyError('Không thể tạo phòng Online', msg);
+                showToast(msg, 'error');
+            } finally {
+                setBtnLoading('create', false);
+            }
+        }
+
+        async function joinOnlineRoom(overrideCode = null) {
+            unlockAudio();
+            hideLobbyError();
+            const raw = overrideCode !== null ? overrideCode : document.getElementById('input-room-code').value;
+            const code = String(raw).trim().toUpperCase().replace(/\s+/g, '');
+            if (code.length < 4) {
+                showLobbyError('Mã phòng không hợp lệ', 'Vui lòng nhập mã phòng gồm 5 ký tự.');
+                return;
+            }
+
+            setBtnLoading('join', true);
+            try {
+                const user = await ensureAuth();
+                const name = getPlayerName();
+                const roomRef = doc(db, "artifacts", APP_ID, "public", "data", "caro_rooms", code);
+
+                let roleText = 'Xem trực tiếp';
+                await withTimeout(runTransaction(db, async (tx) => {
+                    const snap = await tx.get(roomRef);
+                    if (!snap.exists()) {
+                        throw new Error(`Không tìm thấy phòng "${code}". Hãy kiểm tra lại mã phòng.`);
+                    }
+                    const d = snap.data();
+                    if (d.hostUid === user.uid) {
+                        roleText = 'X (Chủ phòng)';
+                        tx.update(roomRef, { hostName: name, updatedAt: Date.now() });
+                    } else if (d.guestUid === user.uid) {
+                        roleText = 'O (Khách)';
+                        tx.update(roomRef, { guestName: name, updatedAt: Date.now() });
+                    } else if (!d.guestUid) {
+                        roleText = 'O';
+                        tx.update(roomRef, {
+                            guestUid: user.uid,
+                            guestName: name,
+                            status: d.winner ? 'finished' : 'playing',
+                            updatedAt: Date.now()
+                        });
+                    }
+                }), 10000);
+
+                writeStore('caro_last_room', code);
+                enterGame('online', code);
+                subscribeRoom(code);
+                showToast(`Đã vào phòng ${code} (${roleText})`, 'success');
+            } catch (err) {
+                console.error('Lỗi vào phòng:', err);
+                const msg = translateFirebaseError(err);
+                showLobbyError('Không thể vào phòng', msg);
+                showToast(msg, 'error');
+            } finally {
+                setBtnLoading('join', false);
+            }
+        }
+
+        function subscribeRoom(code) {
+            if (state.unsubscribeRoom) {
+                state.unsubscribeRoom();
+                state.unsubscribeRoom = null;
+            }
+            const roomRef = doc(db, "artifacts", APP_ID, "public", "data", "caro_rooms", code);
+            state.unsubscribeRoom = onSnapshot(roomRef, (snap) => {
+                if (!snap.exists()) {
+                    showToast('Phòng chơi không còn tồn tại.', 'error');
+                    leaveToLobby();
+                    return;
+                }
+                const d = snap.data();
+                const prevWinner = state.winner;
+                const prevStatus = state.status;
+
+                state.status = d.status || 'waiting';
+                state.hostUid = d.hostUid;
+                state.hostName = d.hostName || 'Chủ phòng';
+                state.guestUid = d.guestUid || null;
+                state.guestName = d.guestName || null;
+                state.ruleBlockBothEnds = Boolean(d.ruleBlockBothEnds);
+                state.startingTurn = d.startingTurn || 'X';
+                state.turn = d.turn || 'X';
+                state.winner = d.winner || null;
+                state.winLine = d.winLine || null;
+                state.moves = Array.isArray(d.moves) ? d.moves : [];
+                state.scores = d.scores ? { X: d.scores.X || 0, O: d.scores.O || 0 } : { X: 0, O: 0 };
+                rebuildBoardMap();
+
+                if (currentUser) {
+                    if (state.hostUid === currentUser.uid) state.myRole = 'X';
+                    else if (state.guestUid === currentUser.uid) state.myRole = 'O';
+                    else state.myRole = null;
+                }
+
+                if (prevStatus === 'waiting' && state.status === 'playing') {
+                    showToast('Đối thủ đã vào phòng! Bắt đầu chơi!', 'success');
+                }
+                if (state.winner && !prevWinner) {
+                    state.winAnimStart = performance.now();
+                    state.winBannerHidden = false;
+                    playWinSound(); vibrate([30, 40, 30]);
+                } else if (!state.winner && prevWinner) {
+                    state.winBannerHidden = false;
+                }
+
+                updateHUD();
+                requestRender();
+            }, (err) => {
+                console.error('Lỗi onSnapshot:', err);
+                showToast('Mất đồng bộ phòng: ' + translateFirebaseError(err), 'error');
+            });
+        }
+
+        function enterGame(mode, roomCode) {
+            state.mode = mode;
+            state.roomCode = roomCode;
+            state.inGame = true;
+            state.camX = 0; state.camY = 0;
+            state.cellSize = BASE_CELL;
+            state.winBannerHidden = false;
+            clearPending();
+
+            lobbyOverlay.classList.add('hidden');
+            gameHud.classList.remove('hidden');
+            gameToolbar.classList.remove('hidden');
+            statusChipWrap.classList.remove('hidden');
+            document.getElementById('btn-undo').classList.toggle('hidden', mode !== 'local');
+
+            updateModeUI();
+            updateConfirmUI();
+            updateZoomUI();
+            updateHUD();
+            requestRender();
+        }
+
+        function leaveToLobby() {
+            if (state.unsubscribeRoom) {
+                state.unsubscribeRoom();
+                state.unsubscribeRoom = null;
+            }
+            state.inGame = false;
+            state.roomCode = null;
+            state.moves = [];
+            state.boardMap.clear();
+            state.winner = null;
+            state.winLine = null;
+            state.status = 'playing';
+            clearPending();
+
+            lobbyOverlay.classList.remove('hidden');
+            gameHud.classList.add('hidden');
+            gameToolbar.classList.add('hidden');
+            statusChipWrap.classList.add('hidden');
+            waitingBanner.classList.add('hidden');
+            winBanner.classList.add('hidden');
+            updateRejoinButton();
+            requestRender();
+        }
+
+        // ============================================================
+        // 11. CẬP NHẬT GIAO DIỆN (HUD, BANNER)
+        // ============================================================
+        function updateHUD() {
+            document.getElementById('hud-mode-label').textContent = state.mode === 'online' ? 'Online' : 'Cùng máy';
+            document.getElementById('hud-room-code').textContent = state.mode === 'online' ? (state.roomCode || '-----') : 'LOCAL';
+            document.getElementById('hud-share-icon').classList.toggle('hidden', state.mode !== 'online');
+
+            document.getElementById('hud-name-x').textContent = state.mode === 'local' ? 'Người X' : state.hostName;
+            document.getElementById('hud-name-o').textContent = state.mode === 'local' ? 'Người O' : (state.guestName || 'Chờ...');
+            document.getElementById('hud-score-x').textContent = state.scores.X || 0;
+            document.getElementById('hud-score-o').textContent = state.scores.O || 0;
+
+            const activeX = !state.winner && state.status === 'playing' && state.turn === 'X';
+            const activeO = !state.winner && state.status === 'playing' && state.turn === 'O';
+            document.getElementById('card-x').className = `flex items-center gap-1.5 px-2 py-1 rounded-xl transition-all min-w-0 ${activeX ? 'bg-rose-500/15 ring-2 ring-rose-500/50' : 'opacity-65'}`;
+            document.getElementById('card-o').className = `flex items-center gap-1.5 px-2 py-1 rounded-xl transition-all min-w-0 ${activeO ? 'bg-sky-500/15 ring-2 ring-sky-500/50' : 'opacity-65'}`;
+
+            document.getElementById('rule-badge').classList.toggle('hidden', !state.ruleBlockBothEnds);
+
+            const dot = document.getElementById('status-dot');
+            const text = document.getElementById('status-text');
+            if (state.winner) {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+                text.textContent = `${state.winner} chiến thắng!`;
+            } else if (state.mode === 'online' && state.status === 'waiting') {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                text.textContent = `Chờ đối thủ vào phòng ${state.roomCode}`;
+            } else if (state.mode === 'online' && !state.myRole) {
+                dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+                text.textContent = `Đang xem trực tiếp • Lượt ${state.turn}`;
+            } else if (state.mode === 'online') {
+                if (state.turn === state.myRole) {
+                    dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+                    text.textContent = `Tới lượt bạn (${state.myRole})`;
+                } else {
+                    dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+                    text.textContent = `Đang chờ đối thủ (${state.turn})`;
+                }
+            } else {
+                dot.className = `w-2 h-2 rounded-full ${state.turn === 'X' ? 'bg-rose-500' : 'bg-sky-500'}`;
+                text.textContent = `Lượt của ${state.turn}`;
+            }
+
+            waitingBanner.classList.toggle('hidden', !(state.mode === 'online' && state.status === 'waiting'));
+            document.getElementById('waiting-code').textContent = state.roomCode || '-----';
+
+            if (state.winner && !state.winBannerHidden) {
+                winBanner.classList.remove('hidden');
+                const wi = document.getElementById('win-icon');
+                wi.textContent = state.winner;
+                wi.className = `w-10 h-10 rounded-xl text-white font-black text-lg flex items-center justify-center shadow shrink-0 ${state.winner === 'X' ? 'bg-rose-600' : 'bg-sky-600'}`;
+                document.getElementById('win-title').textContent = `${state.winner} Chiến Thắng!`;
+            } else {
+                winBanner.classList.add('hidden');
+            }
+        }
+
+        function updateZoomUI() {
+            document.getElementById('zoom-label').textContent = Math.round((state.cellSize / BASE_CELL) * 100) + '%';
+        }
+
+        function updateModeUI() {
+            const btn = document.getElementById('btn-mode-toggle');
+            document.getElementById('icon-mode-play').classList.toggle('hidden', state.panMode);
+            document.getElementById('icon-mode-pan').classList.toggle('hidden', !state.panMode);
+            document.getElementById('label-mode').textContent = state.panMode ? 'Kéo' : 'Đánh';
+            btn.className = state.panMode
+                ? 'touch-target btn-press px-2.5 py-2 rounded-xl bg-amber-500 text-white flex items-center justify-center gap-1 text-xs font-bold shrink-0 shadow-sm'
+                : 'touch-target btn-press px-2.5 py-2 rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-300 flex items-center justify-center gap-1 text-xs font-bold shrink-0';
+            canvas.classList.toggle('pan-mode', state.panMode);
+        }
+
+        function updateConfirmUI() {
+            const btn = document.getElementById('btn-toggle-confirm');
+            btn.className = state.confirmMode
+                ? 'touch-target btn-press p-2 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm'
+                : 'touch-target btn-press p-2 rounded-xl hover:bg-stone-200/70 dark:hover:bg-slate-700/70 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0';
+        }
+
+        function updateSoundUI() {
+            document.getElementById('icon-sound-on').classList.toggle('hidden', !soundOn);
+            document.getElementById('icon-sound-off').classList.toggle('hidden', soundOn);
+        }
+
+        function updateThemeUI() {
+            const dark = document.documentElement.classList.contains('dark');
+            document.getElementById('icon-moon').classList.toggle('hidden', dark);
+            document.getElementById('icon-sun').classList.toggle('hidden', !dark);
+        }
+
+        function updateRejoinButton() {
+            const last = readStore('caro_last_room', '');
+            const btn = document.getElementById('btn-rejoin-last');
+            if (last && last.length >= 4) {
+                document.getElementById('rejoin-last-code').textContent = last;
+                btn.classList.remove('hidden');
+            } else {
+                btn.classList.add('hidden');
+            }
+        }
+
+        // ============================================================
+        // 12. KÉO THẢ QUÁN TÍNH, PINCH-TO-ZOOM & PHÍM TẮT
+        // ============================================================
+        function stopInertia() {
+            if (state.inertiaRaf) { cancelAnimationFrame(state.inertiaRaf); state.inertiaRaf = null; }
+            state.velX = 0; state.velY = 0;
+        }
+
+        function startInertia() {
+            if (Math.hypot(state.velX, state.velY) < 0.002) return;
+            const step = () => {
+                state.camX -= state.velX;
+                state.camY -= state.velY;
+                state.velX *= 0.91;
+                state.velY *= 0.91;
+                requestRender();
+                if (Math.hypot(state.velX, state.velY) > 0.001) {
+                    state.inertiaRaf = requestAnimationFrame(step);
+                } else {
+                    state.inertiaRaf = null;
+                }
+            };
+            state.inertiaRaf = requestAnimationFrame(step);
+        }
+
+        function zoomAt(sx, sy, targetCellSize) {
+            const next = Math.max(MIN_CELL, Math.min(MAX_CELL, targetCellSize));
+            if (Math.abs(next - state.cellSize) < 0.1) return;
+            const wx = (sx - viewW / 2) / state.cellSize + state.camX;
+            const wy = (sy - viewH / 2) / state.cellSize + state.camY;
+            state.cellSize = next;
+            state.camX = wx - (sx - viewW / 2) / state.cellSize;
+            state.camY = wy - (sy - viewH / 2) / state.cellSize;
+            updateZoomUI();
+            requestRender();
+        }
+
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        canvas.addEventListener('pointerdown', (e) => {
+            unlockAudio();
+            if (!state.inGame) return;
+            stopInertia();
+            canvas.setPointerCapture(e.pointerId);
+            state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            if (state.activePointers.size === 2) {
+                const pts = Array.from(state.activePointers.values());
+                state.pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+                state.pinchStartCell = state.cellSize;
+                const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
+                state.pinchWorldX = (mx - viewW / 2) / state.cellSize + state.camX;
+                state.pinchWorldY = (my - viewH / 2) / state.cellSize + state.camY;
+                state.isDragging = true;
+                state.pointerMoved = true;
+                return;
+            }
+
+            state.dragStartX = e.clientX; state.dragStartY = e.clientY;
+            state.lastPX = e.clientX; state.lastPY = e.clientY;
+            state.lastTime = performance.now();
+            state.camStartX = state.camX; state.camStartY = state.camY;
+            state.isDragging = true;
+            state.pointerMoved = false;
+            if (e.button === 1 || e.button === 2 || state.panMode || state.isSpaceDown) {
+                canvas.classList.add('dragging');
+            }
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            const cell = screenToGrid(e.clientX, e.clientY);
+            state.hoverCell = cell;
+            document.getElementById('hud-coords').textContent = `(${cell.x}, ${cell.y})`;
+
+            if (!state.activePointers.has(e.pointerId)) { requestRender(); return; }
+            state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            if (state.activePointers.size === 2) {
+                const pts = Array.from(state.activePointers.values());
+                const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+                if (state.pinchStartDist > 0) {
+                    const next = Math.max(MIN_CELL, Math.min(MAX_CELL, state.pinchStartCell * (dist / state.pinchStartDist)));
+                    const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
+                    state.cellSize = next;
+                    state.camX = state.pinchWorldX - (mx - viewW / 2) / state.cellSize;
+                    state.camY = state.pinchWorldY - (my - viewH / 2) / state.cellSize;
+                    updateZoomUI(); requestRender();
+                }
+                return;
+            }
+
+            if (state.isDragging) {
+                const dx = e.clientX - state.dragStartX, dy = e.clientY - state.dragStartY;
+                if (Math.hypot(dx, dy) > (e.pointerType === 'touch' ? 9 : 6)) {
+                    state.pointerMoved = true;
+                    canvas.classList.add('dragging');
+                }
+                if (state.pointerMoved) {
+                    const now = performance.now();
+                    const dt = Math.max(1, now - state.lastTime);
+                    state.velX = ((e.clientX - state.lastPX) / state.cellSize) / (dt / 16.6);
+                    state.velY = ((e.clientY - state.lastPY) / state.cellSize) / (dt / 16.6);
+                    state.lastPX = e.clientX; state.lastPY = e.clientY;
+                    state.lastTime = now;
+                    state.camX = state.camStartX - dx / state.cellSize;
+                    state.camY = state.camStartY - dy / state.cellSize;
+                    requestRender();
+                }
+            }
+        });
+
+        function onPointerEnd(e) {
+            state.activePointers.delete(e.pointerId);
+            try { canvas.releasePointerCapture(e.pointerId); } catch {}
+            if (state.activePointers.size > 0) {
+                const rem = Array.from(state.activePointers.values())[0];
+                state.dragStartX = rem.x; state.dragStartY = rem.y;
+                state.camStartX = state.camX; state.camStartY = state.camY;
+                return;
+            }
+            canvas.classList.remove('dragging');
+            if (!state.isDragging) return;
+            state.isDragging = false;
+            if (!state.pointerMoved) {
+                if ((e.button === 0 || e.pointerType === 'touch') && !state.panMode && !state.isSpaceDown) {
+                    const cell = screenToGrid(e.clientX, e.clientY);
+                    handleTapCell(cell.x, cell.y);
+                }
+            } else {
+                startInertia();
+            }
+        }
+
+        canvas.addEventListener('pointerup', onPointerEnd);
+        canvas.addEventListener('pointercancel', onPointerEnd);
+
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            if (!state.inGame) return;
+            zoomAt(e.clientX, e.clientY, state.cellSize * (e.deltaY < 0 ? 1.12 : 0.89));
+        }, { passive: false });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+            if (e.code === 'Space' && !state.isSpaceDown) {
+                e.preventDefault(); state.isSpaceDown = true; canvas.classList.add('pan-mode');
+            } else if (e.key === 'c' || e.key === 'C') {
+                stopInertia(); state.camX = 0; state.camY = 0; state.cellSize = BASE_CELL; updateZoomUI(); requestRender();
+            } else if (e.key === 'l' || e.key === 'L') {
+                const last = getLastMove();
+                if (last) { stopInertia(); state.camX = last.x + 0.5; state.camY = last.y + 0.5; requestRender(); }
+            } else if (e.key === '+' || e.key === '=') {
+                zoomAt(viewW / 2, viewH / 2, state.cellSize * 1.15);
+            } else if (e.key === '-') {
+                zoomAt(viewW / 2, viewH / 2, state.cellSize * 0.86);
+            } else if (e.key === 'u' || e.key === 'U' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z')) {
+                if (state.inGame && state.mode === 'local') { e.preventDefault(); undoLocal(); }
+            } else if (e.key === 'Enter' && state.pendingCell) {
+                const { x, y } = state.pendingCell; clearPending(); commitMove(x, y);
+            } else if (e.key === 'Escape') {
+                if (!helpModal.classList.contains('hidden')) helpModal.classList.add('hidden');
+                else if (state.pendingCell) clearPending();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') {
+                state.isSpaceDown = false;
+                if (!state.panMode) canvas.classList.remove('pan-mode');
+            }
+        });
+
+        // ============================================================
+        // 13. GẮN SỰ KIỆN NÚT BẤM & KHỞI CHẠY
+        // ============================================================
+        document.getElementById('input-name').value = readStore('caro_player_name', '');
+        updateRejoinButton();
+
+        document.getElementById('btn-retry-conn').addEventListener('click', () => {
+            hideLobbyError();
+            authReadyPromise = null;
+            ensureAuth().catch((e) => showLobbyError('Không thể kết nối', translateFirebaseError(e)));
+        });
+
+        document.getElementById('btn-create-room').addEventListener('click', createOnlineRoom);
+        document.getElementById('btn-join-room').addEventListener('click', () => joinOnlineRoom());
+        document.getElementById('input-room-code').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') joinOnlineRoom();
+        });
+        document.getElementById('btn-rejoin-last').addEventListener('click', () => {
+            const last = readStore('caro_last_room', '');
+            if (last) joinOnlineRoom(last);
+        });
+
+        document.getElementById('btn-local-play').addEventListener('click', () => {
+            unlockAudio();
+            state.ruleBlockBothEnds = document.getElementById('toggle-block-both').checked;
+            state.moves = []; state.boardMap.clear();
+            state.scores = { X: 0, O: 0 };
+            state.startingTurn = 'X'; state.turn = 'X';
+            state.winner = null; state.winLine = null;
+            state.status = 'playing';
+            enterGame('local', null);
+        });
+
+        document.getElementById('btn-back-lobby').addEventListener('click', leaveToLobby);
+        document.getElementById('btn-win-lobby').addEventListener('click', leaveToLobby);
+        document.getElementById('btn-copy-hud').addEventListener('click', () => {
+            if (state.mode === 'online') shareRoom();
+        });
+        document.getElementById('btn-wait-copy').addEventListener('click', () => copyText(state.roomCode, 'Đã sao chép mã phòng: ' + state.roomCode));
+        document.getElementById('btn-wait-share').addEventListener('click', shareRoom);
+        document.getElementById('btn-reset-top').addEventListener('click', rematchGame);
+        document.getElementById('btn-win-rematch').addEventListener('click', rematchGame);
+        document.getElementById('btn-win-hide').addEventListener('click', () => {
+            state.winBannerHidden = true;
+            winBanner.classList.add('hidden');
+        });
+
+        document.getElementById('btn-confirm-pending').addEventListener('click', () => {
+            if (state.pendingCell) { const { x, y } = state.pendingCell; clearPending(); commitMove(x, y); }
+        });
+        document.getElementById('btn-cancel-pending').addEventListener('click', clearPending);
+
+        document.getElementById('btn-mode-toggle').addEventListener('click', () => {
+            state.panMode = !state.panMode;
+            if (state.panMode) clearPending();
+            updateModeUI();
+        });
+        document.getElementById('btn-origin').addEventListener('click', () => {
+            stopInertia(); state.camX = 0; state.camY = 0; state.cellSize = BASE_CELL; updateZoomUI(); requestRender();
+        });
+        document.getElementById('btn-last-move').addEventListener('click', () => {
+            const last = getLastMove();
+            if (!last) { showToast('Chưa có nước đi nào.', 'info'); return; }
+            stopInertia(); state.camX = last.x + 0.5; state.camY = last.y + 0.5; requestRender();
+        });
+        document.getElementById('btn-undo').addEventListener('click', undoLocal);
+        document.getElementById('btn-zoom-in').addEventListener('click', () => zoomAt(viewW / 2, viewH / 2, state.cellSize * 1.18));
+        document.getElementById('btn-zoom-out').addEventListener('click', () => zoomAt(viewW / 2, viewH / 2, state.cellSize * 0.85));
+
+        document.getElementById('btn-toggle-confirm').addEventListener('click', () => {
+            state.confirmMode = !state.confirmMode;
+            if (!state.confirmMode) clearPending();
+            updateConfirmUI();
+            showToast(state.confirmMode ? 'Đã BẬT xác nhận nước đi' : 'Đã TẮT xác nhận (chạm đánh ngay)', 'info');
+        });
+        document.getElementById('btn-toggle-sound').addEventListener('click', () => {
+            unlockAudio(); soundOn = !soundOn; writeStore('caro_sound', soundOn ? '1' : '0'); updateSoundUI();
+            if (soundOn) playPlaceSound();
+        });
+        const toggleTheme = () => {
+            const dark = document.documentElement.classList.toggle('dark');
+            writeStore('caro_theme', dark ? 'dark' : 'light');
+            updateThemeUI(); requestRender();
+        };
+        document.getElementById('btn-toggle-theme').addEventListener('click', toggleTheme);
+        document.getElementById('btn-lobby-theme').addEventListener('click', toggleTheme);
+
+        document.getElementById('btn-help').addEventListener('click', () => helpModal.classList.remove('hidden'));
+        document.getElementById('btn-lobby-help').addEventListener('click', () => helpModal.classList.remove('hidden'));
+        document.getElementById('btn-close-help').addEventListener('click', () => helpModal.classList.add('hidden'));
+        helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.add('hidden'); });
+
+        // Tự động điền mã phòng nếu mở từ link mời ?room=ABCDE
+        try {
+            const urlRoom = new URL(window.location.href).searchParams.get('room');
+            if (urlRoom) {
+                document.getElementById('input-room-code').value = urlRoom.trim().toUpperCase().slice(0, 6);
+            }
+        } catch {}
+
+        // Khởi động
+        updateSoundUI();
+        updateThemeUI();
+        updateConfirmUI();
+        updateModeUI();
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        ensureAuth().catch(() => {});
+    </script>
+</body>
+</html>
