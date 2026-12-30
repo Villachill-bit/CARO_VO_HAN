@@ -116,6 +116,21 @@
             animation: spin 0.7s linear infinite;
             display: inline-block;
         }
+
+        #chat-messages {
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+        }
+        #chat-messages::-webkit-scrollbar {
+            width: 5px;
+        }
+        #chat-messages::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        #chat-messages::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.45);
+            border-radius: 9999px;
+        }
     </style>
 </head>
 <body class="text-slate-800 dark:text-slate-100 antialiased transition-colors duration-200">
@@ -229,7 +244,7 @@
         </div>
 
         <!-- ==================== NÚT XÁC NHẬN NƯỚC ĐI (CẢM ỨNG) ==================== -->
-        <div id="confirm-bar" class="hidden fixed left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-pop" style="bottom: max(76px, calc(env(safe-area-inset-bottom) + 70px));">
+        <div id="confirm-bar" class="hidden fixed left-[calc(50%-28px)] sm:left-1/2 -translate-x-1/2 z-20 pointer-events-auto animate-pop" style="bottom: max(76px, calc(env(safe-area-inset-bottom) + 70px));">
             <div class="glass rounded-2xl p-1.5 flex items-center gap-1.5 shadow-2xl border border-rose-500/35">
                 <button id="btn-cancel-pending" class="touch-target btn-press px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1">
                     <span>Hủy</span>
@@ -242,6 +257,62 @@
                 </button>
             </div>
         </div>
+
+        <!-- ==================== CẢI TIẾN 1: NÚT CHAT NỔI & BONG BÓNG XEM TRƯỚC ==================== -->
+        <div id="chat-fab-wrap" class="hidden fixed z-[25] flex flex-col items-end gap-2 pointer-events-none" style="bottom: max(76px, calc(env(safe-area-inset-bottom) + 70px)); right: max(12px, env(safe-area-inset-right));">
+            <!-- Bong bóng xem trước tin nhắn mới -->
+            <button id="chat-preview" type="button" class="hidden pointer-events-auto glass rounded-2xl rounded-br-md px-3.5 py-2 text-left max-w-[230px] sm:max-w-[270px] shadow-xl border border-rose-500/25 btn-press animate-pop">
+                <div class="flex items-center gap-1.5 text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                    <span id="chat-preview-name" class="truncate">Đối thủ</span>
+                </div>
+                <div id="chat-preview-text" class="text-xs font-medium text-slate-700 dark:text-slate-200 truncate mt-0.5"></div>
+            </button>
+
+            <!-- Nút tròn mở khung Chat -->
+            <button id="btn-chat-toggle" type="button" title="Trò chuyện [T]" class="pointer-events-auto btn-press relative w-12 h-12 rounded-full glass flex items-center justify-center text-slate-700 dark:text-slate-100 hover:text-rose-600 dark:hover:text-rose-400 shadow-xl">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 9.75a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375m-13.5 3.01c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.184-4.183a1.14 1.14 0 01.778-.332 48.294 48.294 0 005.83-.498c1.585-.233 2.708-1.626 2.708-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z"/>
+                </svg>
+                <span id="chat-badge" class="hidden absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center shadow-md ring-2 ring-white dark:ring-slate-900">0</span>
+            </button>
+        </div>
+
+        <!-- ==================== CẢI TIẾN 1: KHUNG TRÒ CHUYỆN (CHAT PANEL) ==================== -->
+        <aside id="chat-panel" class="hidden fixed z-[35] glass rounded-3xl flex flex-col overflow-hidden shadow-2xl animate-pop left-2.5 right-2.5 max-w-sm ml-auto h-[50dvh] max-h-[380px] md:left-auto md:right-4 md:w-80 md:h-[400px] md:max-h-[65dvh]" style="bottom: max(12px, env(safe-area-inset-bottom));">
+            <!-- Header -->
+            <div class="px-4 py-2.5 border-b border-stone-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2 shrink-0">
+                <div class="min-w-0">
+                    <h3 class="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">Trò chuyện</h3>
+                    <p id="chat-subtitle" class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5">Online • Mã -----</p>
+                </div>
+                <button id="btn-chat-close" type="button" title="Đóng trò chuyện [Esc]" class="touch-target btn-press w-8 h-8 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs flex items-center justify-center shrink-0">✕</button>
+            </div>
+
+            <!-- Danh sách tin nhắn -->
+            <div id="chat-messages" class="flex-1 overflow-y-auto px-3 py-2.5 space-y-2"></div>
+
+            <!-- Thanh emoji / câu ngắn nhanh (1 chạm) -->
+            <div class="px-2.5 py-1.5 border-t border-stone-200/70 dark:border-slate-700/70 flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
+                <button type="button" data-quick-msg="👍" class="quick-chat-btn btn-press px-2.5 py-1 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sm shrink-0">👍</button>
+                <button type="button" data-quick-msg="😂" class="quick-chat-btn btn-press px-2.5 py-1 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sm shrink-0">😂</button>
+                <button type="button" data-quick-msg="😮" class="quick-chat-btn btn-press px-2.5 py-1 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sm shrink-0">😮</button>
+                <button type="button" data-quick-msg="🔥" class="quick-chat-btn btn-press px-2.5 py-1 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sm shrink-0">🔥</button>
+                <button type="button" data-quick-msg="👏" class="quick-chat-btn btn-press px-2.5 py-1 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sm shrink-0">👏</button>
+                <button type="button" data-quick-msg="GG!" class="quick-chat-btn btn-press px-2.5 py-1 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 shrink-0">GG!</button>
+            </div>
+
+            <!-- Form nhập tin tự do -->
+            <form id="chat-form" class="p-2.5 pt-1.5 flex items-center gap-2 shrink-0">
+                <input id="chat-input" type="text" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="Nhập tin nhắn..."
+                    class="flex-1 min-w-0 px-3.5 py-2 rounded-2xl bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500">
+                <button id="btn-chat-send" type="submit" title="Gửi tin nhắn" class="touch-target btn-press w-10 h-10 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center shadow-md shadow-rose-500/25 shrink-0">
+                    <svg id="chat-send-icon" class="w-4 h-4 translate-x-[1px]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5"/>
+                    </svg>
+                    <span id="chat-send-spin" class="hidden spinner" style="width:14px;height:14px;border-width:2px;"></span>
+                </button>
+            </form>
+        </aside>
 
         <!-- ==================== THANH CÔNG CỤ DƯỚI CÙNG ==================== -->
         <nav id="game-toolbar" class="hidden fixed safe-bottom z-20 flex justify-center pointer-events-none">
@@ -446,6 +517,7 @@
                             <li><strong>1 ngón kéo:</strong> Trượt bàn cờ vô hạn mượt có quán tính.</li>
                             <li><strong>2 ngón chụm/mở:</strong> Phóng to / Thu nhỏ theo trung điểm 2 ngón.</li>
                             <li>Nút <strong>Đánh / Kéo</strong> trên thanh dưới cùng giúp đổi thao tác linh hoạt.</li>
+                            <li>Nút <strong>bong bóng chat</strong> góc dưới phải để trò chuyện tự do với đối thủ.</li>
                         </ul>
                     </div>
                     <div class="p-3.5 rounded-2xl bg-sky-50/80 dark:bg-sky-950/40 border border-sky-100 dark:border-sky-900/60">
@@ -454,7 +526,7 @@
                             <li><strong>Click trái:</strong> Đánh ngay vào ô đang trỏ.</li>
                             <li><strong>Kéo bàn cờ:</strong> Chuột phải / chuột giữa, hoặc giữ <code>Space</code> + kéo trái.</li>
                             <li><strong>Cuộn chuột:</strong> Zoom tại đúng vị trí con trỏ.</li>
-                            <li><strong>Phím tắt:</strong> <code>C</code> tâm (0,0) • <code>L</code> nước mới nhất • <code>+/-</code> zoom • <code>U</code> / <code>Ctrl+Z</code> đi lại (cùng máy) • <code>Enter</code> xác nhận • <code>Esc</code> hủy chọn.</li>
+                            <li><strong>Phím tắt:</strong> <code>C</code> tâm (0,0) • <code>L</code> nước mới nhất • <code>T</code> mở/đóng chat • <code>+/-</code> zoom • <code>U</code> / <code>Ctrl+Z</code> đi lại (cùng máy) • <code>Enter</code> xác nhận • <code>Esc</code> đóng/hủy chọn.</li>
                         </ul>
                     </div>
                 </div>
@@ -591,6 +663,23 @@
             });
         }
 
+        // Âm thanh thông báo chat riêng (2 nốt nhẹ 660Hz -> 880Hz)
+        function playChatSound() {
+            if (!soundOn || !audioCtx) return;
+            const now = audioCtx.currentTime;
+            [660, 880].forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                const t = now + i * 0.075;
+                osc.frequency.setValueAtTime(freq, t);
+                gain.gain.setValueAtTime(0.09, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(t); osc.stop(t + 0.18);
+            });
+        }
+
         function vibrate(p) {
             try { if (navigator.vibrate) navigator.vibrate(p); } catch {}
         }
@@ -686,11 +775,13 @@
         }
 
         // ============================================================
-        // 5. TRẠNG THÁI GAME (MAP O(1))
+        // 5. TRẠNG THÁI GAME (MAP O(1)) + CHAT + RIPPLE
         // ============================================================
         const BASE_CELL = 44; // px ở zoom 1.0
         const MIN_CELL = 16;
         const MAX_CELL = 84;
+        const MAX_CHAT_MESSAGES = 80;
+        const MAX_CHAT_LENGTH = 200;
 
         const state = {
             mode: 'local', // 'local' | 'online'
@@ -713,6 +804,21 @@
             winAnimStart: 0,
             winBannerHidden: false,
             unsubscribeRoom: null,
+
+            // Theo dõi nước vừa đi để tạo hiệu ứng sóng lan tỏa (ripple)
+            lastMoveKey: null,
+            lastMoveSeenAt: 0,
+
+            // Chat thời gian thực
+            messages: [], // [{id, uid, name, role, text, t}]
+            chatOpen: false,
+            chatUnread: 0,
+            chatInitialized: false,
+            seenMsgIds: new Set(),
+            lastChatSig: '',
+            lastChatSentAt: 0,
+            chatSending: false,
+            chatPreviewTimer: null,
 
             // Camera vô hạn
             camX: 0,
@@ -754,6 +860,12 @@
         const winBanner = document.getElementById('win-banner');
         const confirmBar = document.getElementById('confirm-bar');
         const helpModal = document.getElementById('help-modal');
+        const chatFabWrap = document.getElementById('chat-fab-wrap');
+        const chatPanel = document.getElementById('chat-panel');
+        const chatMessagesEl = document.getElementById('chat-messages');
+        const chatBadgeEl = document.getElementById('chat-badge');
+        const chatPreviewEl = document.getElementById('chat-preview');
+        const chatInputEl = document.getElementById('chat-input');
 
         function rebuildBoardMap() {
             state.boardMap.clear();
@@ -764,6 +876,21 @@
 
         function getLastMove() {
             return state.moves.length > 0 ? state.moves[state.moves.length - 1] : null;
+        }
+
+        // Ghi nhận thời điểm nước cờ mới nhất xuất hiện theo đồng hồ máy để vẽ sóng ripple
+        function syncLastMoveRipple() {
+            const last = getLastMove();
+            if (!last) {
+                state.lastMoveKey = null;
+                state.lastMoveSeenAt = 0;
+                return;
+            }
+            const key = `${state.moves.length}:${last.x},${last.y}:${last.p}`;
+            if (key !== state.lastMoveKey) {
+                state.lastMoveKey = key;
+                state.lastMoveSeenAt = performance.now();
+            }
         }
 
         // ============================================================
@@ -850,6 +977,17 @@
             await copyText(text, 'Đã sao chép link mời phòng ' + state.roomCode);
         }
 
+        function formatTimeHHMM(ts) {
+            try {
+                const d = new Date(ts || Date.now());
+                const h = String(d.getHours()).padStart(2, '0');
+                const m = String(d.getMinutes()).padStart(2, '0');
+                return `${h}:${m}`;
+            } catch {
+                return '';
+            }
+        }
+
         // ============================================================
         // 7. KIỂM TRA THẮNG 5 QUÂN LIÊN TIẾP (O(1))
         // ============================================================
@@ -885,7 +1023,342 @@
         }
 
         // ============================================================
-        // 8. VẼ BÀN CỜ VÔ HẠN BẰNG HTML5 CANVAS
+        // 8. HỆ THỐNG CHAT TỰ DO THỜI GIAN THỰC (CHỐNG XSS TUYỆT ĐỐI)
+        // ============================================================
+        function resetChatState() {
+            state.messages = [];
+            state.chatOpen = false;
+            state.chatUnread = 0;
+            state.chatInitialized = false;
+            state.seenMsgIds.clear();
+            state.lastChatSig = '';
+            state.chatSending = false;
+            hideChatPreview();
+            chatPanel.classList.add('hidden');
+            chatBadgeEl.classList.add('hidden');
+            chatInputEl.value = '';
+            updateChatHeader();
+            renderChatMessages(true);
+        }
+
+        function updateChatHeader() {
+            const sub = document.getElementById('chat-subtitle');
+            if (state.mode === 'online') {
+                sub.textContent = `Online • Mã ${state.roomCode || '-----'}`;
+            } else {
+                sub.textContent = 'Chat nội bộ • Cùng máy';
+            }
+        }
+
+        function updateChatBadge() {
+            if (state.chatUnread > 0 && !state.chatOpen) {
+                chatBadgeEl.textContent = state.chatUnread > 9 ? '9+' : String(state.chatUnread);
+                chatBadgeEl.classList.remove('hidden');
+            } else {
+                chatBadgeEl.classList.add('hidden');
+            }
+        }
+
+        function hideChatPreview() {
+            if (state.chatPreviewTimer) {
+                clearTimeout(state.chatPreviewTimer);
+                state.chatPreviewTimer = null;
+            }
+            chatPreviewEl.classList.add('hidden');
+        }
+
+        function showChatPreview(msg) {
+            if (state.chatOpen || !state.inGame) return;
+            document.getElementById('chat-preview-name').textContent = msg.name || 'Đối thủ';
+            document.getElementById('chat-preview-text').textContent = msg.text || '';
+            chatPreviewEl.classList.remove('hidden');
+            if (state.chatPreviewTimer) clearTimeout(state.chatPreviewTimer);
+            state.chatPreviewTimer = setTimeout(() => {
+                chatPreviewEl.classList.add('hidden');
+                state.chatPreviewTimer = null;
+            }, 4000);
+        }
+
+        function openChat() {
+            if (!state.inGame) return;
+            state.chatOpen = true;
+            state.chatUnread = 0;
+            updateChatBadge();
+            hideChatPreview();
+            updateChatHeader();
+            chatPanel.classList.remove('hidden');
+            adjustChatForKeyboard();
+            requestAnimationFrame(() => {
+                chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+            });
+        }
+
+        function closeChat() {
+            state.chatOpen = false;
+            chatPanel.classList.add('hidden');
+            chatPanel.style.bottom = 'max(12px, env(safe-area-inset-bottom))';
+            updateChatBadge();
+        }
+
+        function toggleChat() {
+            if (state.chatOpen) closeChat();
+            else openChat();
+        }
+
+        // Xử lý đẩy khung chat lên trên bàn phím ảo iOS/Android qua visualViewport
+        function adjustChatForKeyboard() {
+            if (!state.chatOpen) return;
+            const isMobile = window.innerWidth < 768;
+            if (!isMobile || !window.visualViewport) {
+                chatPanel.style.bottom = isMobile
+                    ? 'max(12px, env(safe-area-inset-bottom))'
+                    : 'max(76px, calc(env(safe-area-inset-bottom) + 70px))';
+                return;
+            }
+            const vv = window.visualViewport;
+            const keyboardOffset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+            if (keyboardOffset > 60) {
+                chatPanel.style.bottom = `${keyboardOffset + 8}px`;
+            } else {
+                chatPanel.style.bottom = 'max(12px, env(safe-area-inset-bottom))';
+            }
+        }
+
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', adjustChatForKeyboard);
+            window.visualViewport.addEventListener('scroll', adjustChatForKeyboard);
+        }
+
+        function setChatSending(loading) {
+            state.chatSending = loading;
+            document.getElementById('btn-chat-send').disabled = loading;
+            document.getElementById('chat-send-icon').classList.toggle('hidden', loading);
+            document.getElementById('chat-send-spin').classList.toggle('hidden', !loading);
+        }
+
+        function renderChatMessages(forceScrollBottom = false) {
+            const msgs = state.messages;
+            const lastId = msgs.length > 0 ? msgs[msgs.length - 1].id : '';
+            const sig = `${msgs.length}:${lastId}`;
+            if (!forceScrollBottom && sig === state.lastChatSig) return;
+            state.lastChatSig = sig;
+
+            const wasNearBottom =
+                forceScrollBottom ||
+                (chatMessagesEl.scrollHeight - chatMessagesEl.scrollTop - chatMessagesEl.clientHeight < 64);
+
+            chatMessagesEl.textContent = '';
+
+            if (msgs.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'h-full flex flex-col items-center justify-center text-center px-4 py-8 text-slate-400 dark:text-slate-500';
+                const p1 = document.createElement('div');
+                p1.className = 'text-2xl mb-1';
+                p1.textContent = '💬';
+                const p2 = document.createElement('div');
+                p2.className = 'text-xs font-bold';
+                p2.textContent = 'Chưa có tin nhắn nào';
+                const p3 = document.createElement('div');
+                p3.className = 'text-[11px] mt-0.5';
+                p3.textContent = 'Hãy gửi lời chào tới đối thủ!';
+                empty.appendChild(p1);
+                empty.appendChild(p2);
+                empty.appendChild(p3);
+                chatMessagesEl.appendChild(empty);
+                return;
+            }
+
+            const frag = document.createDocumentFragment();
+            for (const m of msgs) {
+                const isMine = state.mode === 'online'
+                    ? Boolean(currentUser && m.uid === currentUser.uid)
+                    : (m.role === 'X'); // Ở chế độ cùng máy: X bên phải, O bên trái cho dễ phân biệt
+
+                const row = document.createElement('div');
+                row.className = `flex flex-col ${isMine ? 'items-end' : 'items-start'}`;
+
+                // Header nhỏ của tin nhắn (tên + badge vai trò + giờ)
+                const meta = document.createElement('div');
+                meta.className = `flex items-center gap-1.5 mb-0.5 px-1 text-[10px] text-slate-500 dark:text-slate-400 ${isMine ? 'flex-row-reverse' : ''}`;
+
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'font-bold max-w-[130px] truncate';
+                nameSpan.textContent = m.name || 'Người chơi';
+
+                const badge = document.createElement('span');
+                const role = m.role === 'X' || m.role === 'O' ? m.role : 'S';
+                badge.textContent = role === 'S' ? 'Xem' : role;
+                badge.className = role === 'X'
+                    ? 'px-1 py-0 rounded bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 font-black text-[9px]'
+                    : role === 'O'
+                        ? 'px-1 py-0 rounded bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 font-black text-[9px]'
+                        : 'px-1 py-0 rounded bg-stone-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold text-[9px]';
+
+                const timeSpan = document.createElement('span');
+                timeSpan.className = 'opacity-75 font-mono text-[9px]';
+                timeSpan.textContent = formatTimeHHMM(m.t);
+
+                meta.appendChild(nameSpan);
+                meta.appendChild(badge);
+                meta.appendChild(timeSpan);
+
+                // Bong bóng nội dung tin nhắn
+                const bubble = document.createElement('div');
+                if (isMine) {
+                    const mineBg = m.role === 'O'
+                        ? 'bg-sky-600 text-white'
+                        : m.role === 'X'
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-slate-700 text-white';
+                    bubble.className = `${mineBg} rounded-2xl rounded-tr-md px-3 py-1.5 text-xs sm:text-[13px] font-medium max-w-[85%] break-words shadow-sm whitespace-pre-wrap`;
+                } else {
+                    bubble.className = 'bg-stone-200/85 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-2xl rounded-tl-md px-3 py-1.5 text-xs sm:text-[13px] font-medium max-w-[85%] break-words shadow-sm whitespace-pre-wrap';
+                }
+                bubble.textContent = m.text || '';
+
+                row.appendChild(meta);
+                row.appendChild(bubble);
+                frag.appendChild(row);
+            }
+
+            chatMessagesEl.appendChild(frag);
+            if (wasNearBottom) {
+                chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+            }
+        }
+
+        function processIncomingMessages(incoming) {
+            const list = Array.isArray(incoming) ? incoming : [];
+
+            // Lần snapshot đầu tiên khi vào / F5 phòng: ghi nhận ID mà KHÔNG báo tin ảo
+            if (!state.chatInitialized) {
+                state.seenMsgIds.clear();
+                for (const m of list) {
+                    if (m && m.id) state.seenMsgIds.add(m.id);
+                }
+                state.messages = list;
+                state.chatInitialized = true;
+                state.chatUnread = 0;
+                updateChatBadge();
+                renderChatMessages(true);
+                return;
+            }
+
+            let newOtherMsg = null;
+            let addedCount = 0;
+            for (const m of list) {
+                if (!m || !m.id || state.seenMsgIds.has(m.id)) continue;
+                state.seenMsgIds.add(m.id);
+                const isOther = !currentUser || m.uid !== currentUser.uid;
+                if (isOther) {
+                    addedCount++;
+                    newOtherMsg = m;
+                }
+            }
+
+            state.messages = list;
+            renderChatMessages(false);
+
+            if (addedCount > 0 && newOtherMsg) {
+                if (!state.chatOpen) {
+                    state.chatUnread += addedCount;
+                    updateChatBadge();
+                    showChatPreview(newOtherMsg);
+                }
+                playChatSound();
+            }
+        }
+
+        async function sendChatMessage(rawText) {
+            unlockAudio();
+            if (!state.inGame) return;
+            const text = String(rawText || '').trim().slice(0, MAX_CHAT_LENGTH);
+            if (!text) return;
+
+            const now = Date.now();
+            if (now - state.lastChatSentAt < 300) {
+                showToast('Bạn gửi hơi nhanh, chờ một chút nhé!', 'warn');
+                return;
+            }
+            if (state.chatSending) return;
+
+            state.lastChatSentAt = now;
+
+            // Chế độ 2 người cùng máy (chat nội bộ)
+            if (state.mode === 'local') {
+                const role = state.turn === 'O' ? 'O' : 'X';
+                const msg = {
+                    id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+                    uid: `local-${role}`,
+                    name: role === 'X' ? 'Người X' : 'Người O',
+                    role,
+                    text,
+                    t: now
+                };
+                state.seenMsgIds.add(msg.id);
+                state.messages = [...state.messages, msg].slice(-MAX_CHAT_MESSAGES);
+                chatInputEl.value = '';
+                renderChatMessages(true);
+                playChatSound();
+                return;
+            }
+
+            // Chế độ Online bằng runTransaction trên cùng document phòng
+            setChatSending(true);
+            try {
+                const user = await ensureAuth();
+                const roomRef = doc(db, "artifacts", APP_ID, "public", "data", "caro_rooms", state.roomCode);
+                const fallbackName = getPlayerName();
+
+                await withTimeout(runTransaction(db, async (tx) => {
+                    const snap = await tx.get(roomRef);
+                    if (!snap.exists()) throw new Error('Phòng chơi không còn tồn tại.');
+                    const d = snap.data();
+
+                    let role = 'S';
+                    let name = fallbackName;
+                    if (d.hostUid === user.uid) {
+                        role = 'X';
+                        name = d.hostName || fallbackName;
+                    } else if (d.guestUid === user.uid) {
+                        role = 'O';
+                        name = d.guestName || fallbackName;
+                    }
+
+                    const existing = Array.isArray(d.messages) ? [...d.messages] : [];
+                    const msg = {
+                        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                        uid: user.uid,
+                        name,
+                        role,
+                        text,
+                        t: Date.now()
+                    };
+                    existing.push(msg);
+                    const trimmed = existing.slice(-MAX_CHAT_MESSAGES);
+
+                    tx.update(roomRef, {
+                        messages: trimmed,
+                        updatedAt: Date.now()
+                    });
+                }), 10000);
+
+                // Chỉ xóa ô nhập khi gửi thành công (tránh mất chữ khi lỗi mạng)
+                chatInputEl.value = '';
+                requestAnimationFrame(() => {
+                    chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+                });
+            } catch (err) {
+                console.error('Lỗi gửi tin nhắn:', err);
+                playErrorSound();
+                showToast('Gửi tin nhắn thất bại: ' + translateFirebaseError(err), 'error');
+            } finally {
+                setChatSending(false);
+            }
+        }
+
+        // ============================================================
+        // 9. VẼ BÀN CỜ VÔ HẠN BẰNG HTML5 CANVAS
         // ============================================================
         let viewW = window.innerWidth;
         let viewH = window.innerHeight;
@@ -925,8 +1398,9 @@
                 originText: 'rgba(148, 163, 184, 0.55)',
                 xColor: '#FB7185', // Đỏ san hô
                 oColor: '#38BDF8', // Xanh ngọc
-                lastBg: 'rgba(250, 204, 21, 0.18)',
+                lastRGB: '250, 204, 21',
                 lastBorder: '#FACC15',
+                lastGlow: 'rgba(250, 204, 21, 0.72)',
                 winBg: 'rgba(251, 191, 36, 0.22)',
                 winLine: '#FBBF24',
                 winGlow: 'rgba(251, 191, 36, 0.45)'
@@ -938,21 +1412,29 @@
                 originText: 'rgba(92, 74, 52, 0.55)',
                 xColor: '#DC2626', // Đỏ son
                 oColor: '#0284C7', // Xanh lam sắc nét
-                lastBg: 'rgba(245, 158, 11, 0.22)',
+                lastRGB: '245, 158, 11',
                 lastBorder: '#D97706',
+                lastGlow: 'rgba(245, 158, 11, 0.65)',
                 winBg: 'rgba(245, 158, 11, 0.24)',
                 winLine: '#D97706',
                 winGlow: 'rgba(245, 158, 11, 0.42)'
             };
         }
 
-        function drawSymbol(sym, gx, gy, cs, color, alpha = 1) {
+        // Mở rộng scale để quân cờ vừa đi phóng nhẹ theo nhịp nhấp nháy
+        function drawSymbol(sym, gx, gy, cs, color, alpha = 1, scale = 1) {
             const pos = gridToScreen(gx, gy);
+            const cx = pos.x + cs / 2;
+            const cy = pos.y + cs / 2;
+            const half = cs / 2;
             const pad = cs * 0.23;
+            const inner = Math.max(2, half - pad);
             const lw = Math.max(2, cs * 0.115);
 
             ctx.save();
             ctx.globalAlpha = alpha;
+            ctx.translate(cx, cy);
+            if (scale !== 1) ctx.scale(scale, scale);
             ctx.strokeStyle = color;
             ctx.lineWidth = lw;
             ctx.lineCap = 'round';
@@ -960,24 +1442,24 @@
 
             if (sym === 'X') {
                 ctx.beginPath();
-                ctx.moveTo(pos.x + pad, pos.y + pad);
-                ctx.lineTo(pos.x + cs - pad, pos.y + cs - pad);
-                ctx.moveTo(pos.x + cs - pad, pos.y + pad);
-                ctx.lineTo(pos.x + pad, pos.y + cs - pad);
+                ctx.moveTo(-inner, -inner);
+                ctx.lineTo(inner, inner);
+                ctx.moveTo(inner, -inner);
+                ctx.lineTo(-inner, inner);
                 ctx.stroke();
             } else {
-                const cx = pos.x + cs / 2;
-                const cy = pos.y + cs / 2;
                 ctx.beginPath();
-                ctx.arc(cx, cy, Math.max(2, cs / 2 - pad), 0, Math.PI * 2);
+                ctx.arc(0, 0, inner, 0, Math.PI * 2);
                 ctx.stroke();
             }
             ctx.restore();
         }
 
         function render(ts = performance.now()) {
+            rafId = null;
             const c = getThemeColors();
             const cs = state.cellSize;
+            let keepAnimating = false;
 
             ctx.fillStyle = c.bg;
             ctx.fillRect(0, 0, viewW, viewH);
@@ -1043,21 +1525,60 @@
                 }
             }
 
-            // Đánh dấu nước đi mới nhất
+            // CẢI TIẾN 2: Nước cờ vừa mới đi nhấp nháy nổi bật + sóng ripple
             const last = getLastMove();
-            if (last && last.x >= minX && last.x <= maxX && last.y >= minY && last.y <= maxY) {
+            const blinkWave = (Math.sin(ts * 0.0075) + 1) / 2; // ~1.2 nhịp/giây
+            const lastVisible = last && last.x >= minX && last.x <= maxX && last.y >= minY && last.y <= maxY;
+
+            if (lastVisible) {
+                keepAnimating = true;
                 const p = gridToScreen(last.x, last.y);
-                ctx.fillStyle = c.lastBg;
+
+                // Nền ô nhấp nháy
+                ctx.fillStyle = `rgba(${c.lastRGB}, ${(0.08 + 0.30 * blinkWave).toFixed(3)})`;
                 ctx.fillRect(p.x + 1, p.y + 1, cs - 2, cs - 2);
+
+                // Viền ô nhấp nháy + shadowBlur nhẹ khi đỉnh sáng
+                ctx.save();
+                ctx.globalAlpha = 0.30 + 0.70 * blinkWave;
                 ctx.strokeStyle = c.lastBorder;
-                ctx.lineWidth = 2;
+                ctx.lineWidth = 1.8 + 1.4 * blinkWave;
+                if (blinkWave > 0.45) {
+                    ctx.shadowColor = c.lastGlow;
+                    ctx.shadowBlur = 10 * blinkWave;
+                }
                 ctx.strokeRect(p.x + 1.5, p.y + 1.5, cs - 3, cs - 3);
+                ctx.restore();
+
+                // Sóng ripple lan nhẹ trong 650ms đầu sau khi xuất hiện nước cờ mới
+                const rippleElapsed = ts - state.lastMoveSeenAt;
+                if (state.lastMoveSeenAt > 0 && rippleElapsed >= 0 && rippleElapsed < 650) {
+                    const rp = rippleElapsed / 650;
+                    const easeOut = 1 - Math.pow(1 - rp, 3);
+                    const expand = easeOut * cs * 0.65;
+                    ctx.save();
+                    ctx.strokeStyle = c.lastBorder;
+                    ctx.globalAlpha = (1 - easeOut) * 0.75;
+                    ctx.lineWidth = Math.max(1.5, 3 * (1 - easeOut));
+                    ctx.beginPath();
+                    ctx.arc(p.x + cs / 2, p.y + cs / 2, cs * 0.35 + expand, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
             }
 
-            // Vẽ các quân cờ trong viewport
+            // Vẽ các quân cờ trong viewport (riêng quân vừa đi nhấp nháy alpha & phóng nhẹ)
             for (const m of state.moves) {
                 if (m.x < minX || m.x > maxX || m.y < minY || m.y > maxY) continue;
-                drawSymbol(m.p, m.x, m.y, cs, m.p === 'X' ? c.xColor : c.oColor, 1);
+                const isLast = last && m === last;
+                const symColor = m.p === 'X' ? c.xColor : c.oColor;
+                if (isLast) {
+                    const lastAlpha = 0.38 + 0.62 * blinkWave;
+                    const lastScale = 0.94 + 0.10 * blinkWave;
+                    drawSymbol(m.p, m.x, m.y, cs, symColor, lastAlpha, lastScale);
+                } else {
+                    drawSymbol(m.p, m.x, m.y, cs, symColor, 1, 1);
+                }
             }
 
             const canPlay = state.inGame && state.status === 'playing' && !state.winner &&
@@ -1071,11 +1592,9 @@
                     const p = gridToScreen(x, y);
                     ctx.fillStyle = state.turn === 'X' ? 'rgba(220,38,38,0.09)' : 'rgba(2,132,199,0.09)';
                     ctx.fillRect(p.x + 1, p.y + 1, cs - 2, cs - 2);
-                    drawSymbol(state.turn, x, y, cs, state.turn === 'X' ? c.xColor : c.oColor, 0.35);
+                    drawSymbol(state.turn, x, y, cs, state.turn === 'X' ? c.xColor : c.oColor, 0.35, 1);
                 }
             }
-
-            let keepAnimating = false;
 
             // Ô đang chờ xác nhận (nhấp nháy)
             if (state.pendingCell && canPlay) {
@@ -1087,7 +1606,7 @@
                 ctx.setLineDash([4, 3]);
                 ctx.strokeRect(p.x + 2, p.y + 2, cs - 4, cs - 4);
                 ctx.setLineDash([]);
-                drawSymbol(state.turn, x, y, cs, state.turn === 'X' ? c.xColor : c.oColor, pulse);
+                drawSymbol(state.turn, x, y, cs, state.turn === 'X' ? c.xColor : c.oColor, pulse, 1);
                 keepAnimating = true;
             }
 
@@ -1117,7 +1636,7 @@
                 ctx.restore();
             }
 
-            if (keepAnimating) {
+            if (keepAnimating && !rafId) {
                 rafId = requestAnimationFrame(render);
             }
         }
@@ -1128,7 +1647,7 @@
         }
 
         // ============================================================
-        // 9. XỬ LÝ ĐÁNH CỜ, UNDO & REMATCH
+        // 10. XỬ LÝ ĐÁNH CỜ, UNDO & REMATCH
         // ============================================================
         function clearPending() {
             state.pendingCell = null;
@@ -1192,6 +1711,7 @@
             if (state.mode === 'local') {
                 state.moves.push({ x: gx, y: gy, p: sym, uid: 'local', t: Date.now() });
                 state.boardMap.set(`${gx},${gy}`, sym);
+                syncLastMoveRipple();
                 const wl = checkWin(state.boardMap, gx, gy, sym, state.ruleBlockBothEnds);
                 if (wl) {
                     state.winner = sym;
@@ -1255,6 +1775,7 @@
             if (state.mode !== 'local' || state.moves.length === 0) return;
             const popped = state.moves.pop();
             state.boardMap.delete(`${popped.x},${popped.y}`);
+            syncLastMoveRipple();
             if (state.winner && state.scores[state.winner] > 0) {
                 state.scores[state.winner]--;
             }
@@ -1267,6 +1788,7 @@
             requestRender();
         }
 
+        // Chơi ván mới (KHÔNG xóa messages để tiếp tục trò chuyện xuyên suốt các ván)
         async function rematchGame() {
             if (state.mode === 'local') {
                 const nextStart = state.startingTurn === 'X' ? 'O' : 'X';
@@ -1274,6 +1796,7 @@
                 state.turn = nextStart;
                 state.moves = [];
                 state.boardMap.clear();
+                syncLastMoveRipple();
                 state.winner = null;
                 state.winLine = null;
                 state.status = 'playing';
@@ -1310,7 +1833,7 @@
         }
 
         // ============================================================
-        // 10. TẠO PHÒNG & VÀO PHÒNG ONLINE (runTransaction)
+        // 11. TẠO PHÒNG & VÀO PHÒNG ONLINE (runTransaction)
         // ============================================================
         function getPlayerName() {
             const name = document.getElementById('input-name').value.trim() || 'Người chơi';
@@ -1362,6 +1885,7 @@
                             winner: null,
                             winLine: null,
                             moves: [],
+                            messages: [],
                             scores: { X: 0, O: 0 }
                         });
                         return true;
@@ -1468,12 +1992,16 @@
                 state.moves = Array.isArray(d.moves) ? d.moves : [];
                 state.scores = d.scores ? { X: d.scores.X || 0, O: d.scores.O || 0 } : { X: 0, O: 0 };
                 rebuildBoardMap();
+                syncLastMoveRipple();
 
                 if (currentUser) {
                     if (state.hostUid === currentUser.uid) state.myRole = 'X';
                     else if (state.guestUid === currentUser.uid) state.myRole = 'O';
                     else state.myRole = null;
                 }
+
+                // Đồng bộ tin nhắn chat (chỉ báo tin mới sau lần snapshot đầu tiên)
+                processIncomingMessages(d.messages);
 
                 if (prevStatus === 'waiting' && state.status === 'playing') {
                     showToast('Đối thủ đã vào phòng! Bắt đầu chơi!', 'success');
@@ -1502,16 +2030,20 @@
             state.cellSize = BASE_CELL;
             state.winBannerHidden = false;
             clearPending();
+            resetChatState();
+            syncLastMoveRipple();
 
             lobbyOverlay.classList.add('hidden');
             gameHud.classList.remove('hidden');
             gameToolbar.classList.remove('hidden');
             statusChipWrap.classList.remove('hidden');
+            chatFabWrap.classList.remove('hidden');
             document.getElementById('btn-undo').classList.toggle('hidden', mode !== 'local');
 
             updateModeUI();
             updateConfirmUI();
             updateZoomUI();
+            updateChatHeader();
             updateHUD();
             requestRender();
         }
@@ -1525,10 +2057,12 @@
             state.roomCode = null;
             state.moves = [];
             state.boardMap.clear();
+            syncLastMoveRipple();
             state.winner = null;
             state.winLine = null;
             state.status = 'playing';
             clearPending();
+            resetChatState();
 
             lobbyOverlay.classList.remove('hidden');
             gameHud.classList.add('hidden');
@@ -1536,12 +2070,13 @@
             statusChipWrap.classList.add('hidden');
             waitingBanner.classList.add('hidden');
             winBanner.classList.add('hidden');
+            chatFabWrap.classList.add('hidden');
             updateRejoinButton();
             requestRender();
         }
 
         // ============================================================
-        // 11. CẬP NHẬT GIAO DIỆN (HUD, BANNER)
+        // 12. CẬP NHẬT GIAO DIỆN (HUD, BANNER)
         // ============================================================
         function updateHUD() {
             document.getElementById('hud-mode-label').textContent = state.mode === 'online' ? 'Online' : 'Cùng máy';
@@ -1643,7 +2178,7 @@
         }
 
         // ============================================================
-        // 12. KÉO THẢ QUÁN TÍNH, PINCH-TO-ZOOM & PHÍM TẮT
+        // 13. KÉO THẢ QUÁN TÍNH, PINCH-TO-ZOOM & PHÍM TẮT
         // ============================================================
         function stopInertia() {
             if (state.inertiaRaf) { cancelAnimationFrame(state.inertiaRaf); state.inertiaRaf = null; }
@@ -1785,9 +2320,20 @@
         }, { passive: false });
 
         window.addEventListener('keydown', (e) => {
+            // Ưu tiên Esc để đóng modal/chat kể cả khi đang focus trong ô chat
+            if (e.key === 'Escape') {
+                if (!helpModal.classList.contains('hidden')) helpModal.classList.add('hidden');
+                else if (state.chatOpen) closeChat();
+                else if (state.pendingCell) clearPending();
+                return;
+            }
+
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
             if (e.code === 'Space' && !state.isSpaceDown) {
                 e.preventDefault(); state.isSpaceDown = true; canvas.classList.add('pan-mode');
+            } else if (e.key === 't' || e.key === 'T') {
+                if (state.inGame) { e.preventDefault(); toggleChat(); }
             } else if (e.key === 'c' || e.key === 'C') {
                 stopInertia(); state.camX = 0; state.camY = 0; state.cellSize = BASE_CELL; updateZoomUI(); requestRender();
             } else if (e.key === 'l' || e.key === 'L') {
@@ -1801,9 +2347,6 @@
                 if (state.inGame && state.mode === 'local') { e.preventDefault(); undoLocal(); }
             } else if (e.key === 'Enter' && state.pendingCell) {
                 const { x, y } = state.pendingCell; clearPending(); commitMove(x, y);
-            } else if (e.key === 'Escape') {
-                if (!helpModal.classList.contains('hidden')) helpModal.classList.add('hidden');
-                else if (state.pendingCell) clearPending();
             }
         });
         window.addEventListener('keyup', (e) => {
@@ -1814,7 +2357,7 @@
         });
 
         // ============================================================
-        // 13. GẮN SỰ KIỆN NÚT BẤM & KHỞI CHẠY
+        // 14. GẮN SỰ KIỆN NÚT BẤM, CHAT & KHỞI CHẠY
         // ============================================================
         document.getElementById('input-name').value = readStore('caro_player_name', '');
         updateRejoinButton();
@@ -1864,6 +2407,23 @@
             if (state.pendingCell) { const { x, y } = state.pendingCell; clearPending(); commitMove(x, y); }
         });
         document.getElementById('btn-cancel-pending').addEventListener('click', clearPending);
+
+        // Sự kiện Chat
+        document.getElementById('btn-chat-toggle').addEventListener('click', () => {
+            unlockAudio();
+            toggleChat();
+        });
+        document.getElementById('btn-chat-close').addEventListener('click', closeChat);
+        chatPreviewEl.addEventListener('click', openChat);
+        document.getElementById('chat-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            sendChatMessage(chatInputEl.value);
+        });
+        document.querySelectorAll('.quick-chat-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                sendChatMessage(btn.getAttribute('data-quick-msg') || '');
+            });
+        });
 
         document.getElementById('btn-mode-toggle').addEventListener('click', () => {
             state.panMode = !state.panMode;
@@ -1918,7 +2478,10 @@
         updateThemeUI();
         updateConfirmUI();
         updateModeUI();
-        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            adjustChatForKeyboard();
+        });
         resizeCanvas();
         ensureAuth().catch(() => {});
     </script>
